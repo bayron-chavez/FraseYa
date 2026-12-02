@@ -40,3 +40,5 @@ venv/
 .agents/
 graphify-out/
 node_modules/
+
+supabase/.temp/

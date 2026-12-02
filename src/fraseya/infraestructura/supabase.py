@@ -1,4 +1,4 @@
-"""Supabase Auth y Data API; claves públicas, sesiones solo en memoria."""
+"""Supabase Auth y Data API; claves públicas. Tokens en memoria salvo «Recordar sesión»."""
 import base64
 import json
 import time
@@ -70,6 +70,7 @@ class ClienteSupabase:
         self._lock = RLock()
         self._access = self._refresh = None
         self._vence = 0
+        self.al_renovar = None
         self._abrir = build_opener(SinRedirecciones()).open
         self.limite_acceso = LimiteAcceso()
 
@@ -126,6 +127,9 @@ class ClienteSupabase:
                 raise ValueError()
             self._access, self._refresh = access, refresh
             self._vence = self._reloj() + ttl
+            # Supabase rota el token de renovación: hay que guardar siempre el último.
+            if self.al_renovar:
+                self.al_renovar(refresh)
         except (KeyError, TypeError, ValueError):
             self.limpiar()
             raise ErrorSupabase('Respuesta de sesión inválida.') from None
@@ -152,6 +156,23 @@ class ClienteSupabase:
             self.limpiar()
             raise
 
+    def restaurar(self, token, al_renovar):
+        self.limpiar()
+        try:
+            self.al_renovar = al_renovar
+            self._guardar_tokens(self.solicitar('POST', '/auth/v1/token?grant_type=refresh_token',
+                {'refresh_token': token}, autenticado=False))
+            return self.perfil()
+        except Exception:
+            self.limpiar()
+            raise
+
+    def recordar(self, al_renovar):
+        with self._lock:
+            self.al_renovar = al_renovar
+            if self._refresh:
+                al_renovar(self._refresh)
+
     def perfil(self):
         filas = self.solicitar('POST', '/rest/v1/rpc/fraseya_perfil', {})
         if (not isinstance(filas, list) or len(filas) != 1 or not isinstance(filas[0], dict)
@@ -165,33 +186,47 @@ class ClienteSupabase:
         with self._lock:
             self._access = self._refresh = None
             self._vence = 0
+            self.al_renovar = None
 
 
 class AutenticacionSupabase:
     def __init__(self, cliente):
         self.cliente = cliente
+        self._lock = RLock()
         self._sesion = None
         self._cerrada = False
 
     def iniciar_sesion(self, nombre, clave):
-        if self._cerrada:
-            raise ErrorSupabase('La ventana de acceso se cerró.')
-        self._sesion = None
-        perfil = self.cliente.entrar(nombre, clave)
-        if self._cerrada:
-            self.cliente.limpiar()
-            raise ErrorSupabase('La ventana de acceso se cerró.')
-        self._sesion = Sesion(perfil['correo'], perfil['rol'], secrets.token_urlsafe(32))
-        return self._sesion
+        with self._lock:
+            if self._cerrada:
+                raise ErrorSupabase('La ventana de acceso se cerró.')
+            self._sesion = None
+        return self._abrir_sesion(self.cliente.entrar(nombre, clave))
+
+    def restaurar(self, token, al_renovar):
+        return self._abrir_sesion(self.cliente.restaurar(token, al_renovar))
+
+    def recordar(self, al_renovar):
+        self.cliente.recordar(al_renovar)
+
+    def _abrir_sesion(self, perfil):
+        with self._lock:
+            if self._cerrada:
+                self.cliente.limpiar()
+                raise ErrorSupabase('La ventana de acceso se cerró.')
+            self._sesion = Sesion(perfil['correo'], perfil['rol'], secrets.token_urlsafe(32))
+            return self._sesion
 
     def sin_conexion(self):
-        self.cliente.limpiar()
-        self._sesion = Sesion('Modo sin conexión', 'usuario', 'offline')
-        return self._sesion
+        with self._lock:
+            self.cliente.limpiar()
+            self._sesion = Sesion('Modo sin conexión', 'usuario', 'offline')
+            return self._sesion
 
     def validar(self, sesion, administrador=False):
-        if sesion is None or sesion != self._sesion:
-            raise PermissionError('Inicia sesión para continuar.')
+        with self._lock:
+            if sesion is None or sesion != self._sesion:
+                raise PermissionError('Inicia sesión para continuar.')
         if administrador:
             if sesion.token == 'offline' or self.cliente.perfil()['rol'] != 'administrador':
                 raise PermissionError('Solo el administrador puede publicar o eliminar del catálogo.')
@@ -203,13 +238,15 @@ class AutenticacionSupabase:
         except ErrorSupabase:
             pass
         finally:
-            self._sesion = None
-            self.cliente.limpiar()
+            with self._lock:
+                self._sesion = None
+                self.cliente.limpiar()
 
     def cerrar(self):
-        self._cerrada = True
-        self._sesion = None
-        self.cliente.limpiar()
+        with self._lock:
+            self._cerrada = True
+            self._sesion = None
+            self.cliente.limpiar()
 
 
 class RepositorioSupabase:

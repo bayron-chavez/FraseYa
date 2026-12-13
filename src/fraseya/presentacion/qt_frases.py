@@ -1,7 +1,10 @@
 """Piezas de «Mis frases»: columna de categorías y filas de la lista."""
-from PySide6.QtCore import Qt, QByteArray, QRect, QRectF, QSize
+from PySide6.QtCore import Qt, QByteArray, QEvent, QObject, QRect, QRectF, QSize
 from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPixmap
 from PySide6.QtSvg import QSvgRenderer
+from PySide6.QtWidgets import (
+    QAbstractButton, QAbstractItemView, QAbstractScrollArea, QApplication, QComboBox, QLineEdit,
+)
 from PySide6.QtWidgets import QFrame, QHBoxLayout, QPushButton, QScrollArea, QStyle, QStyledItemDelegate, QVBoxLayout, QWidget
 
 from fraseya.dominio.reglas import COLOR_DEFECTO
@@ -13,6 +16,7 @@ _ICONOS = {
     'estrella': '<path d="M12 3l2.8 5.7 6.2.9-4.5 4.4 1.1 6.2L12 17.3 6.4 20.2 7.5 14 3 9.6l6.2-.9z"/>',
     'duplicar': '<rect x="9" y="9" width="11" height="11" rx="2"/><path d="M5 15V5a1 1 0 0 1 1-1h10"/>',
     'borrar': '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+    'candado': '<rect x="5" y="11" width="14" height="9" rx="2"/><path d="M8 11V8a4 4 0 0 1 8 0v3"/>',
 }
 
 
@@ -58,12 +62,96 @@ def barra_acciones(botones):
     return barra
 
 
-def estado_editor(etiqueta, texto, tipo):
-    """Etiqueta de estado del editor: propia, compartida o nueva."""
-    etiqueta.setText(texto)
-    etiqueta.setObjectName('estado_' + tipo)
-    etiqueta.style().unpolish(etiqueta)
-    etiqueta.style().polish(etiqueta)
+class PieEstado(QWidget):
+    """Pie de la ventana: recuento con separadores finos o un mensaje breve."""
+
+    def __init__(self):
+        super().__init__()
+        self._fila = QHBoxLayout(self)
+        self._fila.setContentsMargins(0, 0, 0, 0)
+        self._fila.setSpacing(12)
+        self._texto = ''
+
+    def _vaciar(self):
+        while self._fila.count():
+            item = self._fila.takeAt(0)
+            if item.widget() is not None:
+                item.widget().hide()
+                item.widget().deleteLater()
+
+    @staticmethod
+    def _etiqueta(texto):
+        e = QLabel(texto)
+        e.setObjectName('pie_texto')
+        return e
+
+    def setText(self, texto):
+        """Muestra un mensaje; el siguiente recuento lo reemplaza."""
+        self.mostrar([texto])
+
+    def text(self):
+        return self._texto
+
+    def mostrar_recuento(self, total, propias, compartidas, extra=None):
+        partes = [f'{total} {"frase" if total == 1 else "frases"}',
+                  f'{propias} {"propia" if propias == 1 else "propias"}',
+                  f'{compartidas} {"compartida" if compartidas == 1 else "compartidas"}']
+        self.mostrar(partes + ([extra] if extra else []))
+
+    def mostrar(self, partes):
+        self._vaciar()
+        self._texto = '  |  '.join(partes)
+        for posicion, parte in enumerate(partes):
+            if posicion:
+                separador = QFrame()
+                separador.setObjectName('pie_separador')
+                separador.setFixedSize(1, 14)
+                self._fila.addWidget(separador)
+            self._fila.addWidget(self._etiqueta(parte))
+        self._fila.addStretch()
+
+
+class EstadoEditor(QWidget):
+    """Línea de estado bajo el título: punto de color, origen y, si aplica, solo lectura."""
+    _TIPOS = {
+        'propia': ('#10b981', 'Frase propia'),
+        'compartida': ('#2875e8', 'Compartida por el equipo'),
+        'nueva': ('#f59e0b', 'Sin guardar'),
+        'pendiente': ('#f59e0b', 'En revisión · no disponible'),
+        'rechazada': ('#ef4444', 'Rechazada'),
+        'cambios': ('#f59e0b', 'Cambios solicitados'),
+    }
+
+    def __init__(self):
+        super().__init__()
+        fila = QHBoxLayout(self)
+        fila.setContentsMargins(0, 0, 0, 0)
+        fila.setSpacing(8)
+        self.punto = QLabel('●')
+        self.punto.setObjectName('estado_punto')
+        self.texto = QLabel('')
+        self.texto.setObjectName('estado_texto')
+        self.separador = QLabel('·')
+        self.separador.setObjectName('estado_lectura')
+        self.candado = QLabel()
+        self.candado.setPixmap(_pixmap('candado', '#475569', 'none').scaled(
+            14, 14, Qt.KeepAspectRatio, Qt.SmoothTransformation))
+        self.lectura = QLabel('Solo lectura')
+        self.lectura.setObjectName('estado_lectura')
+        for widget in (self.punto, self.texto, self.separador, self.candado, self.lectura):
+            fila.addWidget(widget)
+        fila.addStretch()
+        self.tipo = ''
+        self.mostrar('propia')
+
+    def mostrar(self, tipo):
+        color, texto = self._TIPOS[tipo]
+        self.tipo = tipo
+        self.punto.setStyleSheet('color:%s;' % color)
+        self.texto.setText(texto)
+        solo_lectura = tipo == 'compartida'
+        for widget in (self.separador, self.candado, self.lectura):
+            widget.setVisible(solo_lectura)
 
 
 class DelegadoFrase(QStyledItemDelegate):
@@ -115,8 +203,13 @@ class DelegadoFrase(QStyledItemDelegate):
         pintor.setPen(Qt.NoPen)
         pintor.setBrush(QColor(f.get('color') or COLOR_DEFECTO))
         pintor.drawEllipse(QRectF(x, r.top() + 65, 8, 8))
-        linea(f"{f.get('categoria', 'General')}  ·  {f['origen'].capitalize()}",
-              59, 20, 12, QFont.Medium, '#475569', sangria=14)
+        estado = f.get('estado_moderacion', 'aprobada')
+        detalle = f"{f.get('categoria', 'General')}  ·  {f['origen'].capitalize()}"
+        if estado != 'aprobada':
+            detalle += '  ·  ' + {'pendiente': 'En revisión', 'rechazada': 'Rechazada',
+                                   'cambios': 'Cambios solicitados'}.get(estado, estado)
+        linea(detalle, 59, 20, 12, QFont.Medium, '#475569' if estado == 'aprobada' else
+              '#b91c1c' if estado == 'rechazada' else '#b45309', sangria=14)
         pintor.restore()
 
 
@@ -185,3 +278,35 @@ class ColumnaFiltros(QFrame):
             self.categorias[nombre] = b
         for nombre, b in self.origenes.items():
             b.setChecked(nombre == origen)
+
+
+class DeseleccionarAlHacerClic(QObject):
+    """Un clic en una zona vacía de la ventana quita la selección de la lista.
+
+    No actúa sobre botones, campos, filas de la lista ni sobre el editor, para no
+    descartar lo que la persona está escribiendo.
+    """
+
+    def __init__(self, ventana, lista, zona_editor, accion):
+        super().__init__(ventana)
+        self._ventana, self._lista, self._zona_editor, self._accion = ventana, lista, zona_editor, accion
+
+    def eventFilter(self, objeto, evento):
+        if evento.type() != QEvent.MouseButtonPress or not isinstance(objeto, QWidget):
+            return False
+        destino = QApplication.widgetAt(evento.globalPosition().toPoint())
+        # La ventana puede ir dentro de la ventana única: se compara por parentesco, no por window().
+        if destino is not objeto or not (destino is self._ventana or self._ventana.isAncestorOf(destino)):
+            return False  # solo el primer receptor del clic
+        if self._debe_deseleccionar(destino, evento.position().toPoint()):
+            self._accion()
+        return False
+
+    def _debe_deseleccionar(self, destino, posicion):
+        if self._zona_editor.isAncestorOf(destino) or destino is self._zona_editor:
+            return False
+        if destino is self._lista.viewport():
+            return self._lista.itemAt(posicion) is None
+        if self._lista.isAncestorOf(destino):
+            return False  # barra de desplazamiento
+        return not isinstance(destino, (QAbstractButton, QLineEdit, QComboBox, QAbstractItemView, QAbstractScrollArea))

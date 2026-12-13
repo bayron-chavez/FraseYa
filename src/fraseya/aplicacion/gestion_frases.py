@@ -27,6 +27,12 @@ class GestionFrases:
     def __init__(self, repositorio):
         self.repo = repositorio
         self._ultima_eliminada = None
+        # Con True, las frases nuevas o editadas quedan «pendientes» hasta que un administrador las apruebe.
+        self.exigir_aprobacion = False
+        self.autor_actual = ''   # correo de quien usa la aplicación; queda como autor de lo que cree
+
+    def estado_inicial(self):
+        return 'pendiente' if self.exigir_aprobacion else 'aprobada'
 
     @staticmethod
     def _clave_favorita(frase):
@@ -67,6 +73,8 @@ class GestionFrases:
             categoria_id = next((c['id'] for c in categorias if c['nombre'] == CATEGORIA_PREDETERMINADA), categorias[0]['id'])
         # La validación rechaza conflictos nuevos; conserva la copia para reintentar.
         ident = self.crear(frase['titulo'], frase['abreviatura'], frase['contenido'], categoria_id)
+        if frase.get('estado_moderacion') == 'aprobada' and self.exigir_aprobacion:
+            self.repo.establecer_moderacion(ident, 'aprobada')   # recupera lo que ya estaba aprobado
         if era_favorita:
             favoritas = self.favoritas()
             favoritas.add(self._clave_favorita(frase))
@@ -188,6 +196,10 @@ class GestionFrases:
             resultado.append(f)
         return sorted(resultado, key=lambda f: not f['favorita'])
 
+    def utilizables(self, texto='', categoria_id=None):
+        """Frases que se pueden usar (expandir, copiar, sugerir): las aprobadas."""
+        return [f for f in self.listar(texto, categoria_id) if f.get('estado_moderacion', 'aprobada') == 'aprobada']
+
     def _errores_abreviatura_unica(self, abreviatura, ignorar_id=None):
         limpia = (abreviatura or '').strip()
         if not limpia or any(c.isspace() for c in limpia):
@@ -214,12 +226,20 @@ class GestionFrases:
 
     def crear(self, titulo, abreviatura, contenido, categoria_id):
         self.validar(titulo, abreviatura, contenido, categoria_id)
-        return self._traducir(self.repo.crear_frase, categoria_id, titulo, abreviatura.strip(), contenido)
+        return self._traducir(self.repo.crear_frase, categoria_id, titulo, abreviatura.strip(), contenido,
+                              PROPIA, self.estado_inicial(), self.autor_actual)
 
     def editar(self, ident, titulo, abreviatura, contenido, categoria_id):
         anterior = self._propia(ident)
         self.validar(titulo, abreviatura, contenido, categoria_id, ignorar_id=ident)
-        self._traducir(self.repo.actualizar_frase, ident, categoria_id, titulo, abreviatura.strip(), contenido)
+        cambio = (anterior['titulo'], anterior['abreviatura'], anterior['contenido']) != (
+            titulo.strip(), abreviatura.strip(), contenido.strip())
+        estado = None
+        if self.exigir_aprobacion and cambio:
+            estado = 'pendiente'          # cualquier cambio de texto vuelve a pasar por revisión
+        elif not self.exigir_aprobacion and anterior['estado_moderacion'] != 'aprobada':
+            estado = 'aprobada'
+        self._traducir(self.repo.actualizar_frase, ident, categoria_id, titulo, abreviatura.strip(), contenido, estado)
         favoritas = self.favoritas()
         clave = self._clave_favorita(anterior)
         if clave in favoritas:
@@ -234,7 +254,10 @@ class GestionFrases:
         categoria_id = self.categorias_propias()[0]['id']
         if original['origen'] == PROPIA:
             categoria_id = original['categoria_id']
-        return self.crear(original['titulo'] + ' (copia)', abreviatura, original['contenido'], categoria_id)
+        nueva = self.crear(original['titulo'] + ' (copia)', abreviatura, original['contenido'], categoria_id)
+        if self.exigir_aprobacion and original.get('estado_moderacion') == 'aprobada':
+            self.repo.establecer_moderacion(nueva, 'aprobada')    # mismo texto ya aprobado
+        return nueva
 
     def eliminar(self, ident):
         frase = self._propia(ident)

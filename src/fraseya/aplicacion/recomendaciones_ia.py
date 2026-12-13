@@ -79,6 +79,19 @@ class RecomendadorIA:
         validar_generada(respuesta, {'General', *(f['categoria'] for f in pedido['frases'])})
         return respuesta
 
+    def opciones(self, mensaje, frases):
+        """Hasta 3 respuestas distintas basadas solo en la información de la empresa (lista vacía si no hay dato)."""
+        pedido, _ = preparar(mensaje, frases, permitir_vacio=True)
+        pedido['modo'] = 'opciones'
+        r = self._invocar(pedido)
+        if (not isinstance(r, dict) or set(r) != {'tema', 'opciones'} or not isinstance(r['tema'], str)
+                or not isinstance(r['opciones'], list) or len(r['opciones']) > 3
+                or any(not isinstance(o, dict) or set(o) != {'tono', 'texto', 'fuente'}
+                       or any(not isinstance(v, str) or not v.strip() or len(v) > 700 for v in o.values())
+                       for o in r['opciones'])):
+            raise ValueError('La IA devolvió una respuesta inválida.')
+        return r
+
     def sugerir(self, mensaje, frases):
         pedido, candidatas = preparar(mensaje, frases)
         respuesta = self._invocar(pedido)

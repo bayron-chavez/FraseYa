@@ -98,7 +98,7 @@ class ExpansionQt:
         self.teclado.pausado = self.pausado or QApplication.activeWindow() is not None
 
     def recargar(self):
-        self.catalogo[:] = self.ventana.gestion.listar()
+        self.catalogo[:] = self.ventana.gestion.utilizables()
         self.motor.actualizar_frases(self.catalogo)
 
     def aplicar(self, a):

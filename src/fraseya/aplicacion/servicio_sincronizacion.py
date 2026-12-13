@@ -73,9 +73,9 @@ class ServicioSincronizacion:
                         if version.version <= instalada:
                             resultado = ResultadoSincronizacion('sin_cambios', instalada, 'La versión leída no es posterior a la instalada.')
                         else:
-                            categorias = self._resolver_conflictos(repo, categorias)
+                            categorias, ya_publicadas = self._resolver_conflictos(repo, categorias)
                             repo.reemplazar_compartidas(version.version, version.autor, version.fecha, categorias,
-                                origen_sync=origen)
+                                origen_sync=origen, eliminar_propias=ya_publicadas)
                             resultado = ResultadoSincronizacion('actualizada', version.version,
                                 f'Actualizado a la versión {version.version}.')
                             actualizado = True
@@ -94,19 +94,22 @@ class ServicioSincronizacion:
 
     def _resolver_conflictos(self, repo, categorias):
         propias = {f['abreviatura'].casefold(): f for f in repo.listar_frases('propia')}
-        resultado, conflictos = [], []
+        resultado, conflictos, ya_publicadas = [], [], []
         for categoria in categorias:
             frases = []
             for frase in categoria['frases']:
                 propia = propias.get(frase['abreviatura'].casefold())
-                if propia:
+                if propia and (propia['titulo'], propia['contenido']) == (frase['titulo'], frase['contenido']):
+                    ya_publicadas.append(propia['id'])   # es la misma frase, recién publicada: pasa a ser compartida
+                    frases.append(frase)
+                elif propia:
                     conflictos.append(frase['abreviatura'])
                 else:
                     frases.append(frase)
             resultado.append({**categoria, 'frases': frases})
         if conflictos:
             raise ValueError('Renombra tus abreviaturas en conflicto para actualizar: ' + ', '.join(conflictos))
-        return resultado
+        return resultado, ya_publicadas
 
     def iniciar(self):
         if self._hilo and self._hilo.is_alive():

@@ -3,12 +3,16 @@
  * - Extrae texto plano con innerText (nunca HTML ni campos de escritura).
  * - Agrupa ráfagas cortas (debounce 800 ms) y evita duplicados.
  * - Envía solo a http://127.0.0.1:47821/mensaje y falla en silencio si FraseYa está cerrado.
- * - Nunca guarda conversaciones ni envía mensajes automáticamente.
+ * - La extensión no guarda nada ni envía mensajes. FraseYa solo conserva las conversaciones si un
+ *   administrador activó el registro de interacciones; en caso contrario las descarta.
  */
 (() => {
   'use strict';
 
   const ENDPOINT = 'http://127.0.0.1:47821/mensaje';
+  const ENDPOINT_REGISTRO = 'http://127.0.0.1:47821/registro';
+  const MAX_CUERPO_REGISTRO = 6000;
+  const MAX_LARGO_REGISTRO = 1800;
   const DEBOUNCE_MS = 800;
   const MAX_LARGO = 4000;
   const MAX_TURNOS_HISTORIAL = 6;
@@ -134,9 +138,37 @@
     return encontrados;
   }
 
-  function enviarPayload(payload) {
+  function registroDe(nodoMensaje, rol, texto) {
+    const contenedorId = nodoMensaje.closest('[data-id]') || nodoMensaje.querySelector('[data-id]');
+    const pre = nodoMensaje.querySelector('[data-pre-plain-text]');
+    const hora = pre ? (pre.getAttribute('data-pre-plain-text') || '').match(/^\[([^\]]+)\]/) : null;
+    return {
+      rol,
+      texto: texto.slice(0, MAX_LARGO_REGISTRO),
+      id: contenedorId ? contenedorId.getAttribute('data-id') : '',
+      hora: hora ? hora[1] : '',
+    };
+  }
+
+  function enviarRegistro(chat, mensajes) {
+    if (!chat || mensajes.length === 0) return;
+    const codificador = new TextEncoder();
+    let lote = [];
+    const despachar = () => {
+      if (lote.length) enviarPayload({ chat, mensajes: lote }, ENDPOINT_REGISTRO);
+      lote = [];
+    };
+    for (const mensaje of mensajes) {
+      const tamano = codificador.encode(JSON.stringify({ chat, mensajes: lote.concat(mensaje) })).length;
+      if (tamano > MAX_CUERPO_REGISTRO || lote.length >= 40) despachar();
+      lote.push(mensaje);
+    }
+    despachar();
+  }
+
+  function enviarPayload(payload, destino = ENDPOINT) {
     try {
-      fetch(ENDPOINT, {
+      fetch(destino, {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify(payload),
@@ -199,6 +231,7 @@
     if (!registrarClave(clave)) return;
 
     const remitente = rol === 'cliente' ? extraerRemitente(nodoMensaje, chat) : chat;
+    enviarRegistro(chat, [registroDe(nodoMensaje, rol, texto)]);
     const ultimo = colaMensajes[colaMensajes.length - 1];
     if (!ultimo || ultimo.rol !== rol || ultimo.texto !== texto) {
       colaMensajes.push({ rol, texto });
@@ -217,6 +250,7 @@
 
     const chat = obtenerNombreChat();
     const historialValido = [];
+    const paraRegistro = [];
     let ultimoRemitenteCliente = chat;
 
     for (let i = 0; i < burbujas.length; i += 1) {
@@ -228,10 +262,13 @@
       if (!txt) continue;
       registrarClave(claveDeMensaje(burbuja, chat, txt, rol));
       historialValido.push({ rol, texto: txt });
+      paraRegistro.push(registroDe(burbuja, rol, txt));
       if (rol === 'cliente') {
         ultimoRemitenteCliente = extraerRemitente(burbuja, chat);
       }
     }
+
+    enviarRegistro(chat, paraRegistro.slice(-30));
 
     const recientes = compactarTurnos(historialValido.slice(-MAX_TURNOS_HISTORIAL));
     if (recientes.length === 0) return;

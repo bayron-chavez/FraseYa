@@ -17,6 +17,17 @@ class ErrorAutorizacion(PermissionError):
 
 
 @dataclass(frozen=True)
+class CambioFrase:
+    """Una frase que cambia con la publicación: `antes`/`despues` son {titulo, contenido, categoria} o None."""
+    tipo: str                 # 'nueva' | 'modificada' | 'retirada'
+    titulo: str
+    abreviatura: str
+    categoria: str
+    antes: dict | None
+    despues: dict | None
+
+
+@dataclass(frozen=True)
 class VistaPublicacion:
     destino: str
     version_anterior: int
@@ -29,6 +40,7 @@ class VistaPublicacion:
     catalogo: bytes
     metadata: bytes
     hash_anterior: str | None
+    cambios: tuple = ()
 
 
 @dataclass(frozen=True)
@@ -66,6 +78,8 @@ class ServicioPublicacion:
                 grupos.setdefault(categoria['nombre'], {'nombre': categoria['nombre'],
                     'color': categoria['color'], 'frases': []})
         for frase in self.repo.listar_frases('propia'):
+            if frase.get('estado_moderacion', 'aprobada') != 'aprobada':
+                continue   # lo que no pasó la revisión no llega al catálogo compartido
             categoria = categorias[frase['categoria_id']]
             clave = categoria['nombre']
             if clave not in grupos:
@@ -74,6 +88,12 @@ class ServicioPublicacion:
                 raise ErrorPublicacion(f'La categoría {clave} tiene colores distintos en tus catálogos propios.')
             grupos[clave]['frases'].append({k: frase[k] for k in ('titulo', 'abreviatura', 'contenido')})
         return list(grupos.values())
+
+    def recoger_metadatos(self):
+        """Autor y fechas de las frases propias aprobadas, para registrarlos al publicar. Hilo principal."""
+        return [{'abreviatura': f['abreviatura'], 'autor': f.get('autor') or self.autor,
+                 'creada': f.get('creada') or None, 'editada': f.get('actualizado') or None}
+                for f in self.repo.listar_frases('propia') if f.get('estado_moderacion', 'aprobada') == 'aprobada']
 
     def preparar(self, categorias=None, *, eliminar=(), operaciones_categorias=()):
         """Vista previa. Si se pasa un snapshot, no accede a SQLite."""
@@ -117,11 +137,27 @@ class ServicioPublicacion:
                 return {f['abreviatura'].casefold(): (c['nombre'], c['color'], f)
                         for c in lista for f in c['frases']}
             antes, despues = frases(originales), frases(categorias)
+            def detalle(clave, origen):
+                categoria, _color, f = origen[clave]
+                return {'titulo': f['titulo'], 'contenido': f['contenido'], 'categoria': categoria}
+            cambios = []
+            for clave in sorted(despues.keys() - antes.keys()):
+                d = detalle(clave, despues)
+                cambios.append(CambioFrase('nueva', d['titulo'], despues[clave][2]['abreviatura'], d['categoria'], None, d))
+            for clave in sorted(antes.keys() & despues.keys()):
+                if antes[clave] != despues[clave]:
+                    d = detalle(clave, despues)
+                    cambios.append(CambioFrase('modificada', d['titulo'], despues[clave][2]['abreviatura'], d['categoria'],
+                                               detalle(clave, antes), d))
+            for clave in sorted(antes.keys() - despues.keys()):
+                a = detalle(clave, antes)
+                cambios.append(CambioFrase('retirada', a['titulo'], antes[clave][2]['abreviatura'], a['categoria'], a, None))
             return VistaPublicacion(self.destino, anterior.version if anterior else 0, version,
                 sum(len(c['frases']) for c in categorias), len(categorias),
                 len(despues.keys() - antes.keys()),
                 sum(antes[k] != despues[k] for k in antes.keys() & despues.keys()),
-                len(antes.keys() - despues.keys()), datos, meta, anterior.sha256 if anterior else None)
+                len(antes.keys() - despues.keys()), datos, meta, anterior.sha256 if anterior else None,
+                tuple(cambios))
         except ErrorAutorizacion:
             raise
 

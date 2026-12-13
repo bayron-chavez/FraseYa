@@ -790,7 +790,7 @@ def test_extension_wsp_manifest_minimos_privilegios():
     assert manifest.get('permissions', []) == []
     assert manifest['host_permissions'] == ['http://127.0.0.1:47821/*']
     assert manifest['content_scripts'][0]['matches'] == ['https://web.whatsapp.com/*']
-    assert manifest['content_scripts'][0]['js'] == ['content.js']
+    assert manifest['content_scripts'][0]['js'] == ['content.js', 'panel.js']
     assert (raiz / 'content.js').is_file()
     assert (raiz / 'README.md').is_file()
 

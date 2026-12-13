@@ -13,6 +13,8 @@ import re
 import threading
 
 from fraseya.aplicacion.buscador import normalizar
+from fraseya.aplicacion.interacciones import censurar
+from fraseya.infraestructura.supabase import ErrorSupabase
 from fraseya.aplicacion.recomendaciones_ia import rankear_frases_relevantes
 
 MAX_LARGO_MENSAJE = 4000
@@ -406,8 +408,10 @@ class ServicioAsistenteVivo:
         al_resultado,
         al_error=None,
         al_analizar=None,
+        usar_opciones=False,
     ):
         self._recomendador = recomendador
+        self._usar_opciones = usar_opciones
         self._obtener_frases = obtener_frases
         self._al_resultado = al_resultado
         self._al_error = al_error
@@ -742,6 +746,16 @@ class ServicioAsistenteVivo:
             tema, animo, urgencia = clasificar_contexto(texto_cliente)
             self._notificar_analizando(texto_cliente)
 
+            if self._usar_opciones:
+                try:
+                    respuesta = self._recomendador.opciones(censurar(texto), frases)
+                except ErrorSupabase as error:
+                    if error.estado != 400:      # 400: el servidor aún no tiene el modo «opciones»
+                        raise
+                else:
+                    if isinstance(respuesta, dict):
+                        return self._emitir_opciones(respuesta, texto, animo, urgencia, epoca)
+
             compuesta = es_consulta_compuesta(texto)
             sugerencias = (
                 self._recomendador.sugerir(texto, frases)
@@ -795,6 +809,23 @@ class ServicioAsistenteVivo:
             if self._puede_emitir(epoca):
                 self._notificar_error(str(error) or 'No se pudieron obtener sugerencias de IA.')
             return None
+
+    def _emitir_opciones(self, respuesta, texto, animo, urgencia, epoca):
+        if not self._puede_emitir(epoca):
+            return None
+        if not respuesta['opciones']:
+            self._notificar_error('No tengo ese dato en la información de su empresa. Responda usted o complete el perfil de empresa.')
+            return None
+        tema = respuesta['tema'].strip()[:120] or 'Consulta'
+        opciones = tuple(
+            OpcionFlotante(
+                indice=i, etiqueta=f'Opción {i} · {o["tono"].strip()}', tono=TONOS_OPCION[i - 1][0],
+                frase={'id': -i, 'titulo': tema, 'categoria': 'General', 'contenido': o['texto'].strip(), 'origen': 'borrador_ia'},
+                motivo=f'Fuente: {o["fuente"].strip()}')
+            for i, o in enumerate(respuesta['opciones'], 1))
+        resultado = ResultadoVivo(tema=tema, animo=animo, urgencia=urgencia, opciones=opciones, mensaje_origen=texto)
+        self._notificar_resultado(resultado)
+        return resultado
 
     def _notificar_analizando(self, texto: str) -> None:
         if self._al_analizar is not None:

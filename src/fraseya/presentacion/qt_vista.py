@@ -5,21 +5,28 @@ from PySide6.QtGui import QIcon, QKeySequence, QShortcut, QFontDatabase
 from PySide6.QtWidgets import (
     QApplication, QMainWindow, QWidget, QVBoxLayout, QHBoxLayout,
     QPushButton, QLineEdit, QTextEdit, QComboBox, QListWidget, QListWidgetItem,
-    QFrame, QScrollArea, QLayout, QStackedWidget,
+    QFrame, QScrollArea, QLayout, QSizePolicy, QStackedWidget,
 )
 from fraseya.aplicacion.buscador import buscar as buscar_frases
 from fraseya.aplicacion.configuracion import Configuracion, TEMA_PREDETERMINADO
 from fraseya.aplicacion.resolver_variables import detectar, sustituir
 from fraseya.dominio.reglas import VARIABLES_OFICIALES
 from . import qt_desplegables, qt_lateral
+from .qt_scroll import DesplazamientoSuave
+from .qt_ficha import BurbujaChat, FichaFrase, VALORES_EJEMPLO, tarjeta
+from .qt_moderacion import PanelModeracion
+from .qt_interacciones import PanelInteracciones
+from .qt_catalogo import PanelCatalogo
+from .qt_catalogo_admin import PanelCatalogoAdmin
+from .qt_transiciones import aparecer
 from .identidad import recurso
 from .qt_frases import (
-    ColumnaFiltros, DelegadoFrase, barra_acciones, estado_editor, marcar_favorita, poner_icono,
+    ColumnaFiltros, DelegadoFrase, DeseleccionarAlHacerClic, barra_acciones, EstadoEditor, PieEstado, marcar_favorita, poner_icono,
 )
 from .qt_paneles import (
     boton, EtiquetaSegura, EtiquetaSegura as QLabel, Trabajos,
     PanelIA, PanelEmpresa, PanelAjustes, PanelImportar, PanelCategorias,
-    PanelCatalogo, PanelVariables,
+    PanelVariables,
 )
 from .qt_temas import ESTILO, ESTILO_OSCURO, hoja_estilo, paleta
 
@@ -34,6 +41,10 @@ class VentanaQt(QMainWindow):
         self.gestion = gestion
         self.demostracion = demostracion
         self.seleccion = None
+        self.nav_moderacion = None
+        self._insignia_moderacion = None
+        self._modo_nueva = False
+        self._previa = None
         self.autenticacion, self.sesion = autenticacion, sesion
         self.al_cambiar = None
         self.al_configurar = None
@@ -96,8 +107,16 @@ class VentanaQt(QMainWindow):
 
             if es_admin:
                 grupo('ADMINISTRACIÓN')
-                self.nav_catalogo = self._agregar_nav(nav, 'publicar', 'Catálogo compartido', lambda: self.publicar(False))
+                self.nav_catalogo = self._agregar_nav(nav, 'publicar', 'Catálogo compartido', self.catalogo)
                 self.nav_categorias = self._agregar_nav(nav, 'categorias', 'Categorías', self.categorias_admin)
+                self.nav_moderacion = self._agregar_nav(nav, 'moderacion', 'Moderación', self.moderacion)
+                self.nav_interacciones = self._agregar_nav(nav, 'interacciones', 'Interacciones', self.interacciones)
+                self._insignia_moderacion = QLabel('', self.nav_moderacion)
+                self._insignia_moderacion.setStyleSheet('background:#e8f0fe; color:#1d4fb0; border-radius:11px;'
+                                                        ' font-size:11px; font-weight:800; padding:0;')
+                self._insignia_moderacion.setAlignment(Qt.AlignCenter)
+                self._insignia_moderacion.setFixedHeight(22)
+                self._insignia_moderacion.hide()
 
         nav.addStretch()
         if demostracion:
@@ -107,6 +126,12 @@ class VentanaQt(QMainWindow):
             self.sincronizacion = qt_lateral.TarjetaSync(self.sincronizar)
             nav.addSpacing(6)
             nav.addWidget(self.sincronizacion)
+            self._aviso_registro = qt_lateral.etiqueta('● Sus conversaciones de WhatsApp Web se registran y un administrador puede verlas.', 'lateral_tenue')
+            self._aviso_registro.setTextFormat(Qt.PlainText)
+            self._aviso_registro.setWordWrap(True)
+            self._aviso_registro.hide()
+            nav.addSpacing(6)
+            nav.addWidget(self._aviso_registro)
             if sesion:
                 nav.addSpacing(8)
                 nav.addWidget(qt_lateral.separador())
@@ -124,7 +149,7 @@ class VentanaQt(QMainWindow):
         # Área principal unificada con banner de avisos + stack de vistas
         area = QWidget()
         cuerpo = QVBoxLayout(area)
-        cuerpo.setContentsMargins(32, 24, 32, 18)
+        cuerpo.setContentsMargins(32, 36, 32, 18)   # deja libre la barra de título integrada
         cuerpo.setSpacing(14)
 
         self.banner = QFrame()
@@ -143,8 +168,7 @@ class VentanaQt(QMainWindow):
         self.paginas = QStackedWidget()
         cuerpo.addWidget(self.paginas, 1)
 
-        self.estado = QLabel('')
-        self.estado.setObjectName('muted')
+        self.estado = PieEstado()
         cuerpo.addWidget(self.estado)
         base.addWidget(area, 1)
 
@@ -166,6 +190,9 @@ class VentanaQt(QMainWindow):
         self.panel_importar = None
         self.panel_categorias = None
         self.panel_catalogo = None
+        self.panel_moderacion = None
+        self.panel_interacciones = None
+        self.panel_catalogo_admin = None
 
         if not demostracion:
             self.panel_ajustes = PanelAjustes(
@@ -215,13 +242,34 @@ class VentanaQt(QMainWindow):
                 self.panel_catalogo = PanelCatalogo(
                     self.gestion, self.autenticacion, self.sesion,
                     al_publicado=self._catalogo_publicado,
-                    al_volver=lambda: self.cambiar_vista(self.favoritas),
+                    al_volver=self.catalogo,
                     parent=self, trabajos=self.trabajos,
                 )
                 self._registrar_pagina('publicar', self.panel_catalogo)
 
+                self.panel_catalogo_admin = PanelCatalogoAdmin(
+                    self.gestion, self.autenticacion, self.sesion, trabajos=self.trabajos,
+                    al_publicar=lambda: self.publicar(False), al_cambio=self._catalogo_publicado,
+                    al_categorias=self.categorias_admin, al_biblioteca=self._actualizar_biblioteca,
+                    al_abrir_propia=self.ir_a_frase, parent=self)
+                self._registrar_pagina('catalogo', self.panel_catalogo_admin)
+
+                from fraseya.aplicacion.moderacion import BandejaModeracion
+                self.panel_moderacion = PanelModeracion(
+                    BandejaModeracion(self.autenticacion.cliente),
+                    trabajos=self.trabajos, al_contar=self.mostrar_pendientes_moderacion, repo=self.gestion.repo, parent=self)
+                self._registrar_pagina('moderacion', self.panel_moderacion)
+
+                from fraseya.aplicacion.interacciones import ConsultaInteracciones
+                self.panel_interacciones = PanelInteracciones(
+                    ConsultaInteracciones(self.autenticacion.cliente), trabajos=self.trabajos, parent=self)
+                self._registrar_pagina('interacciones', self.panel_interacciones)
+
 
         QShortcut(QKeySequence('Ctrl+K'), self, activated=self._enfocar_busqueda)
+        QShortcut(QKeySequence(Qt.Key_Escape), self, activated=self._escape)
+        self._filtro_clic = DeseleccionarAlHacerClic(self, self.lista, self._zona_editor, self.deseleccionar)
+        QApplication.instance().installEventFilter(self._filtro_clic)
         qss = hoja_estilo(self.tema_actual)
         QApplication.instance().setStyleSheet(qss)
         self.setStyleSheet(qss)
@@ -304,9 +352,18 @@ class VentanaQt(QMainWindow):
     def mostrar_pagina(self, clave, nav_clave=None):
         if clave not in self._paginas:
             return
+        cambia = clave != getattr(self, '_pagina_actual', None)
         self._pagina_actual = clave
         self.paginas.setCurrentWidget(self._paginas[clave])
+        if cambia and self.isVisible():
+            aparecer(self._paginas[clave])
         self._marcar_nav(nav_clave if nav_clave is not None else clave)
+
+    def mostrar_aviso_registro(self, activo):
+        """Aviso permanente para el usuario mientras el registro de interacciones esté activo."""
+        etiqueta = getattr(self, '_aviso_registro', None)
+        if etiqueta is not None:
+            etiqueta.setVisible(activo)
 
     def mostrar_aviso(self, texto, tipo='info'):
         mapa = {'info': 'banner_info', 'ok': 'banner_ok', 'aviso': 'banner_aviso', 'error': 'banner_error'}
@@ -341,7 +398,7 @@ class VentanaQt(QMainWindow):
         titulos.addWidget(subtitulo)
         cabecera.addLayout(titulos)
         cabecera.addStretch()
-        cabecera.addWidget(boton('+  Nueva frase', self.nueva, True))
+        cabecera.addWidget(boton('Nueva frase', lambda *_: self.nueva(), True))
         cuerpo.addLayout(cabecera)
 
         columnas = QHBoxLayout()
@@ -376,6 +433,7 @@ class VentanaQt(QMainWindow):
         self.lista = QListWidget()
         self.lista.setItemDelegate(DelegadoFrase(self.lista))
         self.lista.setMouseTracking(True)
+        self._scroll_lista = DesplazamientoSuave(self.lista)
         self.lista.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         self.lista.currentItemChanged.connect(self.seleccionar)
         lista_layout.addWidget(self.lista)
@@ -384,20 +442,19 @@ class VentanaQt(QMainWindow):
         editor = QFrame()
         editor.setObjectName('panel')
         campos = QVBoxLayout(editor)
-        campos.setContentsMargins(22, 16, 22, 16)
-        campos.setSpacing(6)
+        campos.setContentsMargins(22, 14, 22, 14)
+        campos.setSpacing(8)
         superior = QHBoxLayout()
         superior.setSpacing(10)
-        self.titulo_editor = QLabel('Editar frase')
+        self.titulo_editor = QLabel('Nueva frase')
         self.titulo_editor.setObjectName('titulo_editor')
-        # Estado bajo el título: en una sola fila los botones se cortan.
         encabezado_editor = QVBoxLayout()
         encabezado_editor.setSpacing(3)
         encabezado_editor.addWidget(self.titulo_editor)
-        self.origen = QLabel('')
-        self.origen.setFixedHeight(22)
-        estado_editor(self.origen, 'Propia', 'propia')
-        encabezado_editor.addWidget(self.origen, 0, Qt.AlignLeft)
+        self.subtitulo_editor = QLabel('')
+        self.subtitulo_editor.setObjectName('subtitulo_editor')
+        self.subtitulo_editor.setStyleSheet('font-size:13px; color:#475569;')
+        encabezado_editor.addWidget(self.subtitulo_editor)
         superior.addLayout(encabezado_editor)
         superior.addStretch()
         self.favorita = boton('', self.alternar)
@@ -406,41 +463,69 @@ class VentanaQt(QMainWindow):
         poner_icono(self.btn_duplicar, 'duplicar')
         self.eliminar = boton(' Eliminar', self.eliminar_frase)
         poner_icono(self.eliminar, 'borrar', '#dc2626')
-        superior.addWidget(barra_acciones([self.favorita, self.btn_duplicar, self.eliminar]))
+        self.barra_editor = barra_acciones([self.favorita, self.btn_duplicar, self.eliminar])
+        superior.addWidget(self.barra_editor)
         campos.addLayout(superior)
         separador = QFrame()
         separador.setObjectName('separador_editor')
         separador.setFixedHeight(1)
-        campos.addSpacing(6)
+        campos.addSpacing(2)
         campos.addWidget(separador)
-        campos.addSpacing(4)
 
-        campos.addWidget(QLabel('Título'))
+        # Estado de moderación (solo cuando la frase no está aprobada)
+        self.aviso_moderacion = QFrame()
+        self.aviso_moderacion.setObjectName('aviso_moderacion')
+        am = QHBoxLayout(self.aviso_moderacion)
+        am.setContentsMargins(14, 10, 14, 10)
+        self.texto_moderacion = QLabel('')
+        self.texto_moderacion.setWordWrap(True)
+        am.addWidget(self.texto_moderacion)
+        self.aviso_moderacion.hide()
+        campos.addWidget(self.aviso_moderacion)
+
+        # Identificación
+        t_ident, l_ident = tarjeta('Identificación')
+        l_ident.addWidget(QLabel('Título'))
         self.titulo = QLineEdit()
-        campos.addWidget(self.titulo)
-
+        l_ident.addWidget(self.titulo)
         fila = QHBoxLayout()
+        fila.setSpacing(12)
         abre = QVBoxLayout()
-        abre.addWidget(QLabel('Abreviatura'))
+        abre.setSpacing(4)
+        abre_rotulo = QHBoxLayout()
+        abre_rotulo.addWidget(QLabel('Abreviatura'))
+        ayuda = QLabel('Ej.: !hola')
+        ayuda.setObjectName('muted')
+        abre_rotulo.addWidget(ayuda)
+        abre_rotulo.addStretch()
+        abre.addLayout(abre_rotulo)
         self.abreviatura = QLineEdit()
         abre.addWidget(self.abreviatura)
         cate = QVBoxLayout()
+        cate.setSpacing(4)
         cate.addWidget(QLabel('Categoría'))
         self.categoria = QComboBox()
         cate.addWidget(self.categoria)
         fila.addLayout(abre, 1)
         fila.addLayout(cate, 1)
-        campos.addLayout(fila)
+        l_ident.addLayout(fila)
+        campos.addWidget(t_ident)
 
-        campos.addWidget(QLabel('Contenido'))
-        self.contenido = QTextEdit()
-        self.contenido.setMinimumHeight(100)
-        self.contenido.setAcceptRichText(False)
-        self.contenido.textChanged.connect(self.previsualizar)
-        campos.addWidget(self.contenido, 1)
-
-        variables = QHBoxLayout()
-        texto_vars = QLabel('Insertar:')
+        # Mensaje: barra de variables pegada al cuadro de texto
+        t_msg, l_msg = tarjeta('Mensaje')
+        caja = QFrame()
+        caja.setObjectName('caja_mensaje')
+        caja.setStyleSheet('QFrame#caja_mensaje{background:white; border:1px solid #d9e0ea; border-radius:10px;}')
+        cl = QVBoxLayout(caja)
+        cl.setContentsMargins(0, 0, 0, 0)
+        cl.setSpacing(0)
+        barra_vars = QWidget()
+        barra_vars.setObjectName('barra_variables')
+        barra_vars.setStyleSheet('QWidget#barra_variables{background:#f8fafc; border-top-left-radius:10px;'
+                                 ' border-top-right-radius:10px; border-bottom:1px solid #e2e8f0;}')
+        variables = QHBoxLayout(barra_vars)
+        variables.setContentsMargins(10, 8, 10, 8)
+        texto_vars = QLabel('Insertar variable')
         texto_vars.setObjectName('muted')
         variables.addWidget(texto_vars)
         for nombre in VARIABLES_OFICIALES[:3]:
@@ -451,7 +536,21 @@ class VentanaQt(QMainWindow):
         otras.activated.connect(lambda index: (self.insertar_variable(otras.itemText(index)), otras.setCurrentIndex(0)) if index else None)
         variables.addWidget(otras)
         variables.addStretch()
-        campos.addLayout(variables)
+        cl.addWidget(barra_vars)
+        self.contenido = QTextEdit()
+        self.contenido.setMinimumHeight(56)
+        self.contenido.setSizePolicy(QSizePolicy.Expanding, QSizePolicy.Ignored)  # su altura se reparte, no empuja
+        self.contenido.setAcceptRichText(False)
+        self.contenido.setStyleSheet('QTextEdit{border:0; background:transparent;}')
+        self.contenido.textChanged.connect(self.previsualizar)
+        cl.addWidget(self.contenido, 1)
+        self.contador = QLabel('')
+        self.contador.setObjectName('muted')
+        self.contador.setAlignment(Qt.AlignRight)
+        self.contador.setContentsMargins(12, 0, 12, 8)
+        cl.addWidget(self.contador)
+        l_msg.addWidget(caja, 1)
+        campos.addWidget(t_msg, 1)
 
         # Barra inline para variable repetida (reemplaza QMessageBox)
         self.barra_var_repetida = QFrame()
@@ -468,15 +567,11 @@ class VentanaQt(QMainWindow):
         self.barra_var_repetida.hide()
         campos.addWidget(self.barra_var_repetida)
 
-        # La vista previa solo aparece cuando la frase tiene variables.
-        self.texto_preview = QLabel('Vista previa con datos de ejemplo')
-        self.texto_preview.setObjectName('muted')
-        campos.addWidget(self.texto_preview)
-        self.preview = QTextEdit()
-        self.preview.setObjectName('preview')
-        self.preview.setReadOnly(True)
-        self.preview.setFixedHeight(64)
-        campos.addWidget(self.preview)
+        # Vista previa con datos de ejemplo
+        t_prev, l_prev = tarjeta('Vista previa')
+        self.preview = BurbujaChat()
+        l_prev.addWidget(self.preview)
+        campos.addWidget(t_prev)
 
         # Barra inline para confirmar eliminación (reemplaza QMessageBox)
         self.confirmar_eliminacion = QFrame()
@@ -492,13 +587,18 @@ class VentanaQt(QMainWindow):
         campos.addWidget(self.confirmar_eliminacion)
 
         acciones = QHBoxLayout()
-        acciones.addWidget(boton('Completar y copiar', self.copiar))
+        self.origen = EstadoEditor()
+        acciones.addWidget(self.origen)
         acciones.addStretch()
         self.deshacer = boton('Deshacer', self.deshacer_frase, estilo='enlace')
         acciones.addWidget(self.deshacer)
+        self.btn_copiar = boton('Completar y copiar', self.copiar)
+        acciones.addWidget(self.btn_copiar)
+        self.cancelar = boton('Cancelar', lambda *_: self.cancelar_nueva(), estilo='ghost')
+        self.cancelar.hide()
+        acciones.addWidget(self.cancelar)
         self.guardar = boton('Guardar cambios', self.guardar_frase, True)
         acciones.addWidget(self.guardar)
-        campos.addSpacing(6)
         campos.addLayout(acciones)
 
         campos.setSizeConstraint(QLayout.SetMinimumSize)
@@ -508,7 +608,27 @@ class VentanaQt(QMainWindow):
         editor_scroll.setMinimumWidth(420)
         editor_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         editor_scroll.setWidget(editor)
-        columnas.addWidget(editor_scroll, 3)
+        vacio = QFrame()
+        vacio.setObjectName('panel')
+        vl_vacio = QVBoxLayout(vacio)
+        vl_vacio.addStretch(1)
+        t_vacio = QLabel('Ninguna frase seleccionada')
+        t_vacio.setObjectName('titulo_editor')
+        t_vacio.setAlignment(Qt.AlignCenter)
+        s_vacio = QLabel('Seleccione una frase de la lista o cree una nueva.')
+        s_vacio.setObjectName('muted')
+        s_vacio.setAlignment(Qt.AlignCenter)
+        vl_vacio.addWidget(t_vacio)
+        vl_vacio.addWidget(s_vacio)
+        vl_vacio.addStretch(1)
+        self._pila_editor = QStackedWidget()
+        self._pila_editor.addWidget(vacio)
+        self._pila_editor.addWidget(editor_scroll)
+        self._ficha = FichaFrase(self.alternar, self.duplicar, self._copiar_resuelto)
+        self._pila_editor.addWidget(self._ficha)
+        self._pila_editor.setCurrentIndex(0)
+        self._zona_editor = self._pila_editor
+        columnas.addWidget(self._pila_editor, 3)
         cuerpo.addLayout(columnas, 1)
         return pagina
 
@@ -545,6 +665,8 @@ class VentanaQt(QMainWindow):
             self.filtro_categoria.blockSignals(False)
         if self.panel_categorias is not None:
             self.panel_categorias.recargar()
+        if self.panel_catalogo_admin is not None:
+            self.panel_catalogo_admin.recargar_local()
 
     def cambiar_vista(self, favoritas):
         self.favoritas = favoritas
@@ -587,23 +709,25 @@ class VentanaQt(QMainWindow):
             if f['id'] == ident:
                 self.lista.setCurrentItem(item)
         self.lista.blockSignals(False)
-        self.estado.setText(
-            f'{self.lista.count()} frases · '
-            + ('Demostración: datos temporales; sin conexión ni captura de teclado.'
-               if self.demostracion else 'FraseYa · Biblioteca local y catálogo compartido')
-        )
+        origenes = [self.lista.item(i).data(Qt.UserRole)['origen'] for i in range(self.lista.count())]
+        propias = origenes.count('propia')
+        self.estado.mostrar_recuento(len(origenes), propias, len(origenes) - propias,
+                                     'Demostración · datos temporales' if self.demostracion else None)
         self.deshacer.setEnabled(self.gestion.puede_deshacer())
         if self.lista.currentItem():
             self.seleccionar(self.lista.currentItem())
-        elif self.lista.count():
-            self.lista.setCurrentRow(0)
+        elif self._modo_nueva:
+            pass  # hay una frase nueva en curso: no se pisa lo que se está escribiendo
         else:
-            self.nueva()
+            self._mostrar_vacio()
 
     def seleccionar(self, item, *_):
         if item is None:
             return
         self._ocultar_confirmaciones_editor()
+        self._modo_nueva = False
+        self.cancelar.hide()
+        self.guardar.setText('Guardar cambios')
         self.seleccion = item.data(Qt.UserRole)
         f = self.seleccion
         propia = f['origen'] == 'propia'
@@ -621,16 +745,113 @@ class VentanaQt(QMainWindow):
         marcar_favorita(self.favorita, self.gestion.es_favorita(f))
         self.btn_duplicar.setEnabled(True)
         self.titulo_editor.setText('Editar frase' if propia else 'Ver frase')
+        self.subtitulo_editor.setText('Modifique los datos y guarde los cambios.' if propia
+                                      else 'Frase compartida: solo lectura.')
+        self.barra_editor.show()
+        self.btn_copiar.setVisible(propia)
         if propia:
-            estado_editor(self.origen, 'Propia', 'propia')
+            estado = f.get('estado_moderacion', 'aprobada')
+            self.origen.mostrar('propia' if estado == 'aprobada' else estado)
+            self._mostrar_moderacion(estado, f.get('motivo_moderacion', ''))
+            self.btn_copiar.setEnabled(estado == 'aprobada')
+            self._ver_editor(1)
         else:
-            estado_editor(self.origen, 'Compartida · solo lectura', 'compartida')
+            self.origen.mostrar('compartida')
+            self._mostrar_moderacion('aprobada', '')
+            self._ficha.mostrar(f, f.get('categoria', ''), self.gestion.es_favorita(f))
+            self._ver_editor(2)
 
-    def nueva(self):
+    def deseleccionar(self):
+        """Quita la selección de la lista y deja el editor vacío."""
+        if self._pagina_actual != 'frases' or self.seleccion is None:
+            return
+        self.lista.blockSignals(True)
+        self.lista.clearSelection()
+        self.lista.setCurrentItem(None)
+        self.lista.blockSignals(False)
+        self._mostrar_vacio()
+        self.lista.viewport().update()
+
+    def _mostrar_moderacion(self, estado, motivo):
+        """Aviso sobre el estado de revisión de una frase propia."""
+        if estado == 'aprobada':
+            self.aviso_moderacion.hide()
+            return
+        textos = {
+            'pendiente': 'Esta frase está en revisión. No podrá usarla hasta que un administrador la apruebe.',
+            'rechazada': 'Un administrador rechazó esta frase' + (': ' + motivo if motivo else '.')
+                         + ' Modifíquela y se enviará de nuevo.',
+            'cambios': 'Un administrador pidió cambios' + (': ' + motivo if motivo else '.')
+                       + ' Al guardarlos se enviará de nuevo.',
+        }
+        rojo = estado == 'rechazada'
+        self.aviso_moderacion.setStyleSheet(
+            'QFrame#aviso_moderacion{background:%s; border:1px solid %s; border-radius:10px;}' %
+            (('#fef2f2', '#fecaca') if rojo else ('#fffbeb', '#fde68a')))
+        self.texto_moderacion.setStyleSheet('background:transparent; border:0; font-size:13px; color:%s;' %
+                                            ('#991b1b' if rojo else '#92400e'))
+        self.texto_moderacion.setText(textos.get(estado, ''))
+        self.aviso_moderacion.show()
+
+    def _ver_editor(self, indice):
+        """Cambia entre el panel vacío y el editor con un fundido suave."""
+        if self._pila_editor.currentIndex() != indice:
+            self._pila_editor.setCurrentIndex(indice)
+            if self.isVisible():
+                aparecer(self._pila_editor.currentWidget(), 150)
+
+    def _mostrar_vacio(self):
+        """Nada seleccionado: la lista sin fila marcada y el panel derecho sin contenido."""
+        self._ocultar_confirmaciones_editor()
+        self.seleccion = None
+        self._modo_nueva = False
+        self._previa = None
+        self.cancelar.hide()
+        self.guardar.setText('Guardar cambios')
+        self.lista.blockSignals(True)
+        self.lista.clearSelection()
+        self.lista.setCurrentItem(None)
+        self.lista.blockSignals(False)
+        for campo in (self.titulo, self.abreviatura):
+            campo.setReadOnly(False)
+            campo.clear()
+        self.contenido.setReadOnly(False)
+        self.contenido.clear()
+        self.favorita.setEnabled(False)
+        marcar_favorita(self.favorita, False)
+        self.btn_duplicar.setEnabled(False)
+        self.eliminar.setEnabled(False)
+        self.titulo_editor.setText('Nueva frase')
+        self.subtitulo_editor.setText('Cree una respuesta reutilizable para su biblioteca.')
+        self.barra_editor.hide()
+        self.btn_copiar.hide()
+        self._mostrar_moderacion('aprobada', '')
+        self.origen.mostrar('nueva')
+        self._ver_editor(0)
+
+    def _escape(self):
+        if self._pagina_actual != 'frases':
+            return
+        enfocado = QApplication.focusWidget()
+        if enfocado is not None and self._zona_editor.isAncestorOf(enfocado):
+            enfocado.clearFocus()  # primero se sale del campo; otro Esc deselecciona
+            return
+        self.deseleccionar()
+
+    def nueva(self, foco=True):
         self._ocultar_confirmaciones_editor()
         self.mostrar_pagina('frases', 'favoritas' if self.favoritas else 'frases')
+        if self.seleccion is not None:
+            self._previa = self.seleccion['id']
         self.seleccion = None
+        self._modo_nueva = True
+        self._ver_editor(1)
+        self.cancelar.show()
+        self.guardar.setText('Guardar frase')
+        self.lista.blockSignals(True)
         self.lista.clearSelection()
+        self.lista.setCurrentItem(None)
+        self.lista.blockSignals(False)
         for campo in [self.titulo, self.abreviatura]:
             campo.setReadOnly(False)
             campo.clear()
@@ -644,16 +865,31 @@ class VentanaQt(QMainWindow):
         marcar_favorita(self.favorita, False)
         self.btn_duplicar.setEnabled(False)
         self.titulo_editor.setText('Nueva frase')
-        estado_editor(self.origen, 'Sin guardar', 'nueva')
-        self.titulo.setFocus()
+        self.subtitulo_editor.setText('Cree una respuesta reutilizable para su biblioteca.')
+        self.barra_editor.hide()
+        self.btn_copiar.hide()
+        self._mostrar_moderacion('aprobada', '')
+        self.origen.mostrar('nueva')
+        if foco:
+            self.titulo.setFocus()
+
+    def cancelar_nueva(self):
+        """Descarta la frase en curso y vuelve a la que estaba abierta antes (o a nada seleccionado)."""
+        if not self._modo_nueva:
+            return
+        self._modo_nueva = False
+        previa, self._previa = self._previa, None
+        self._mostrar_vacio()
+        if previa is not None:
+            self.mostrar_id(previa)
 
     def previsualizar(self):
         texto = self.contenido.toPlainText()
-        valores = {'nombre': 'Carolina', 'pedido': '1024', 'fecha': '15/10/2026'}
-        self.preview.setPlainText(sustituir(texto, valores))
-        hay_variables = bool(detectar(texto))
-        self.texto_preview.setVisible(hay_variables)
-        self.preview.setVisible(hay_variables)
+        self.preview.setContenido(texto, VALORES_EJEMPLO)
+        variables = len(detectar(texto))
+        self.contador.setText(
+            f"{len(texto)} {'carácter' if len(texto) == 1 else 'caracteres'} · "
+            f"{variables} {'variable' if variables == 1 else 'variables'}")
 
     def insertar_variable(self, nombre):
         if self.contenido.isReadOnly():
@@ -685,10 +921,11 @@ class VentanaQt(QMainWindow):
             accion()
         except (ValueError, PermissionError, LookupError) as error:
             self.mostrar_aviso(str(error), 'aviso')
-            return
+            return False
         self.ocultar_aviso()
         self.refrescar()
         self.frases_cambiaron()
+        return True
 
     def guardar_frase(self):
         def guardar():
@@ -697,7 +934,32 @@ class VentanaQt(QMainWindow):
                 self.gestion.editar(self.seleccion['id'], *argumentos)
             else:
                 self.seleccion = self.gestion.repo.obtener_frase(self.gestion.crear(*argumentos))
-        self.operar(guardar)
+                self._modo_nueva = False
+                self._mostrar_frase_creada()
+        if self.operar(guardar) and self.gestion.exigir_aprobacion and self.seleccion \
+                and self.seleccion.get('estado_moderacion') == 'pendiente':
+            self.mostrar_aviso('Frase enviada a revisión. Podrá usarla cuando un administrador la apruebe.', 'info')
+
+    def _mostrar_frase_creada(self):
+        """Quita filtros, búsqueda o la vista Favoritas si ocultarían la frase recién creada."""
+        f = self.seleccion
+        consulta = self.busqueda.text().strip()
+        if consulta and not buscar_frases([f], consulta):
+            self.busqueda.blockSignals(True)
+            self.busqueda.clear()
+            self.busqueda.blockSignals(False)
+        if self.filtro_categoria.currentIndex() > 0 and self.filtro_categoria.currentText() != f.get('categoria'):
+            self.filtro_categoria.blockSignals(True)
+            self.filtro_categoria.setCurrentIndex(0)
+            self.filtro_categoria.blockSignals(False)
+        if self.filtro.currentText() == 'Compartidas':
+            self.filtro.blockSignals(True)
+            self.filtro.setCurrentText('Todas')
+            self.filtro.blockSignals(False)
+        if self.favoritas and not f.get('favorita'):
+            self.favoritas = False
+            self.encabezado.setText('Mis frases')
+            self.mostrar_pagina('frases', 'frases')
 
     def alternar(self):
         if self.seleccion:
@@ -739,7 +1001,16 @@ class VentanaQt(QMainWindow):
         self.mostrar_aviso('Respuesta copiada al portapapeles. Revísela antes de pegarla.', 'ok')
 
     def copiar(self):
+        if self.seleccion and self.seleccion.get('estado_moderacion', 'aprobada') != 'aprobada':
+            self.mostrar_aviso('Esta frase está en revisión y no se puede usar todavía.', 'aviso')
+            return
         self._iniciar_copia(self.contenido.toPlainText(), self.titulo.text(), origen='frases')
+
+    def _copiar_resuelto(self, texto):
+        """Copia el texto ya completado desde la ficha de una frase compartida."""
+        QApplication.clipboard().setText(texto)
+        self.estado.setText('Respuesta copiada. Revísela antes de pegarla en la conversación.')
+        self.mostrar_aviso('Respuesta copiada al portapapeles. Revísela antes de pegarla.', 'ok')
 
     def _variables_copiadas(self, _texto):
         self.estado.setText('Respuesta copiada. Revísela antes de pegarla.')
@@ -813,6 +1084,48 @@ class VentanaQt(QMainWindow):
         self.categorias()
         self.refrescar()
         self.frases_cambiaron()
+
+    def ir_a_frase(self, abreviatura):
+        """Abre Mis frases con la frase de esa abreviatura seleccionada."""
+        self.cambiar_vista(False)
+        for i in range(self.lista.count()):
+            if self.lista.item(i).data(Qt.UserRole)['abreviatura'].casefold() == abreviatura.casefold():
+                self.lista.setCurrentRow(i)
+                return
+
+    def catalogo(self):
+        """Catálogo compartido: todas las frases con autor y acciones. «Publicar» abre el asistente."""
+        if self.panel_catalogo_admin is None:
+            return
+        self.ocultar_aviso()
+        self.mostrar_pagina('catalogo', 'publicar')
+        self.panel_catalogo_admin.recargar()
+
+    def moderacion(self):
+        if self.panel_moderacion is None:
+            return
+        self.ocultar_aviso()
+        self.mostrar_pagina('moderacion')
+        self.panel_moderacion.recargar()
+
+    def interacciones(self):
+        if self.panel_interacciones is None:
+            return
+        self.ocultar_aviso()
+        self.mostrar_pagina('interacciones')
+        self.panel_interacciones.recargar()
+
+    def mostrar_pendientes_moderacion(self, cantidad):
+        """Contador rojo junto a «Moderación» en el menú."""
+        if self._insignia_moderacion is None:
+            return
+        self._insignia_moderacion.setVisible(cantidad > 0)
+        if cantidad > 0:
+            self._insignia_moderacion.setText(str(cantidad) if cantidad < 100 else '99+')
+            self._insignia_moderacion.setFixedWidth(22 if cantidad < 100 else 32)
+            b = self.nav_moderacion
+            self._insignia_moderacion.move(max(b.width() - self._insignia_moderacion.width() - 14, 0),
+                                           (b.height() - self._insignia_moderacion.height()) // 2)
 
     def categorias_admin(self):
         if self.panel_categorias is None:

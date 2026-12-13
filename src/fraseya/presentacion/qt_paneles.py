@@ -1,12 +1,13 @@
 """Paneles Qt integrados dentro de la ventana principal, sin ventanas emergentes."""
 import queue
 from threading import Thread
-from PySide6.QtCore import QTimer, Qt
+from PySide6.QtCore import QSize, QTimer, Qt
 from PySide6.QtGui import QIcon, QPixmap, QColor
 from PySide6.QtWidgets import (
     QApplication, QWidget, QVBoxLayout, QHBoxLayout, QFormLayout, QGridLayout,
     QLabel as _QtLabel, QPushButton, QLineEdit, QTextEdit, QComboBox, QSpinBox,
     QListWidget, QListWidgetItem, QFrame, QSplitter, QScrollArea, QFileDialog,
+    QCheckBox, QHeaderView, QTableWidget, QTableWidgetItem,
 )
 from fraseya.aplicacion.resolver_variables import detectar, sustituir, valores_iniciales, faltantes
 from fraseya.infraestructura.escritor_texto import VELOCIDAD_MAX_MS, VELOCIDAD_MIN_MS
@@ -310,7 +311,7 @@ class PanelIA(QWidget):
             return
         from fraseya.aplicacion.recomendaciones_ia import preparar
         texto = self.mensaje.toPlainText()
-        frases = self.gestion.listar()
+        frases = self.gestion.utilizables()
         try:
             preparar(texto, frases)
         except ValueError as e:
@@ -398,7 +399,7 @@ class PanelEmpresa(QWidget):
     """Perfil de empresa integrado para administradores."""
     def __init__(self, cliente, *, al_volver=None, parent=None, trabajos=None):
         super().__init__(parent)
-        from fraseya.aplicacion.empresa_ia import EmpresaIA, CAMPOS
+        from fraseya.aplicacion.empresa_ia import EmpresaIA, CAMPOS, ETIQUETAS
         self.servicio = EmpresaIA(cliente)
         self.trabajos = trabajos or Trabajos(self)
         self._trabajos_propios = trabajos is None
@@ -435,7 +436,7 @@ class PanelEmpresa(QWidget):
         form.setSpacing(10)
         for k, maximo in CAMPOS.items():
             fila_lbl = QHBoxLayout()
-            et = QLabel(k.capitalize())
+            et = QLabel(ETIQUETAS[k])
             et.setObjectName('section')
             contador = QLabel(f'0 / {maximo} caracteres')
             contador.setObjectName('muted')
@@ -494,7 +495,7 @@ class PanelEmpresa(QWidget):
             return
         self._cargado = True
         for k, e in self.campos.items():
-            e.setPlainText(perfil[k])
+            e.setPlainText(perfil.get(k, ''))
         self.boton.setEnabled(True)
         self.aviso.setText('')
 
@@ -617,76 +618,219 @@ class PanelAjustes(QWidget):
         return True
 
 
+class ZonaArchivo(QFrame):
+    """Recuadro donde soltar la planilla (o elegirla con el botón)."""
+    def __init__(self, al_soltar):
+        super().__init__()
+        self.setObjectName('zona_archivo')
+        self._al_soltar = al_soltar
+        self.setAcceptDrops(True)
+        self.resaltar(False)
+
+    def resaltar(self, activo):
+        borde, fondo = ('#2875e8', '#eff5fe') if activo else ('#cbd5e1', '#f8fafc')
+        self.setStyleSheet(f'QFrame#zona_archivo{{background:{fondo}; border:2px dashed {borde}; border-radius:14px;}}')
+
+    @staticmethod
+    def _ruta(evento):
+        for url in evento.mimeData().urls():
+            if url.isLocalFile() and url.toLocalFile().lower().endswith('.xlsx'):
+                return url.toLocalFile()
+        return ''
+
+    def dragEnterEvent(self, evento):
+        if self._ruta(evento):
+            self.resaltar(True)
+            evento.acceptProposedAction()
+
+    def dragLeaveEvent(self, evento):
+        self.resaltar(False)
+
+    def dropEvent(self, evento):
+        self.resaltar(False)
+        ruta = self._ruta(evento)
+        if ruta:
+            evento.acceptProposedAction()
+            self._al_soltar(ruta)
+
+
 class PanelImportar(QWidget):
-    """Importación de frases desde Excel integrada en la ventana principal."""
+    """Importación desde Excel en dos pasos: revisar la planilla y luego importar lo válido."""
     def __init__(self, gestion, autenticacion=None, sesion=None, *, al_importar=None, parent=None):
         super().__init__(parent)
         self.gestion = gestion
         self.autenticacion = autenticacion
         self.sesion = sesion
         self._al_importar = al_importar
+        self.filas = []
 
         raiz = QVBoxLayout(self)
         raiz.setContentsMargins(0, 0, 0, 0)
-        raiz.setSpacing(16)
+        raiz.setSpacing(14)
 
         cab, _, _ = _cabecera_panel(
             'Importar Excel',
-            'Agrega frases propias desde una planilla .xlsx sin salir de FraseYa.',
+            'Agregue muchas frases de una vez desde una planilla .xlsx. Primero se revisa; nada se guarda hasta que usted importe.',
+            accion_derecha=boton('Descargar plantilla', self.descargar_plantilla, estilo='ghost'),
         )
         raiz.addLayout(cab)
 
-        panel = QFrame()
-        panel.setObjectName('panel')
-        pl = QVBoxLayout(panel)
-        pl.setContentsMargins(24, 22, 24, 22)
-        pl.setSpacing(14)
-
-        reglas = QLabel('Formato requerido: columnas en orden «categoría, título, abreviatura, contenido». Solo texto plano (sin fórmulas), máximo 10 MB y 10.000 filas.')
-        reglas.setObjectName('muted')
-        reglas.setWordWrap(True)
-        pl.addWidget(reglas)
-
+        self.zona = ZonaArchivo(self.cargar)
+        zl = QVBoxLayout(self.zona)
+        zl.setContentsMargins(24, 18, 24, 18)
+        zl.setSpacing(10)
+        self.titulo_zona = QLabel('Arrastre aquí su archivo .xlsx')
+        self.titulo_zona.setAlignment(Qt.AlignCenter)
+        self.titulo_zona.setStyleSheet('font-size:17px; font-weight:800; background:transparent;')
+        zl.addWidget(self.titulo_zona)
         fila = QHBoxLayout()
         self.ruta = QLineEdit()
-        self.ruta.setPlaceholderText('Selecciona un archivo .xlsx o pega la ruta completa…')
+        self.ruta.setPlaceholderText('…o pegue aquí la ruta completa y pulse Enter')
+        self.ruta.returnPressed.connect(self.revisar)
         fila.addWidget(self.ruta, 1)
-        fila.addWidget(boton('Examinar archivo…', self.examinar))
-        pl.addLayout(fila)
+        fila.addWidget(boton('Examinar…', self.examinar))
+        fila.addWidget(boton('Revisar', self.revisar))
+        zl.addLayout(fila)
+        columnas = QHBoxLayout()
+        columnas.setSpacing(6)
+        columnas.addStretch()
+        nota = QLabel('Columnas, en este orden:')
+        nota.setStyleSheet('font-size:12px; color:#64748b; background:transparent;')
+        columnas.addWidget(nota)
+        for n, nombre in enumerate(('categoría', 'título', 'abreviatura', 'contenido'), 1):
+            chip = QLabel(f'{n} · {nombre}')
+            chip.setStyleSheet('font-size:12px; font-weight:700; color:#1d4fb0; background:#e8f0fe; border-radius:10px; padding:3px 10px;')
+            columnas.addWidget(chip)
+        limites = QLabel('Máximo 10 MB y 10.000 filas, sin fórmulas.')
+        limites.setStyleSheet('font-size:12px; color:#64748b; background:transparent;')
+        columnas.addWidget(limites)
+        columnas.addStretch()
+        zl.addLayout(columnas)
+        raiz.addWidget(self.zona)
 
+        res = QFrame()
+        res.setObjectName('panel')
+        rl = QVBoxLayout(res)
+        rl.setContentsMargins(20, 16, 20, 16)
+        rl.setSpacing(10)
+        cab_res = QHBoxLayout()
+        self.resumen = QLabel('Elija un archivo para ver aquí su contenido antes de importarlo.')
+        self.resumen.setObjectName('section')
+        self.resumen.setWordWrap(True)
+        cab_res.addWidget(self.resumen, 1)
+        self.solo_errores = QCheckBox('Ver solo errores')
+        self.solo_errores.toggled.connect(self._pintar_tabla)
+        self.solo_errores.hide()
+        cab_res.addWidget(self.solo_errores)
+        rl.addLayout(cab_res)
+        self.tabla = QTableWidget(0, 6)
+        self.tabla.setHorizontalHeaderLabels(['Fila', 'Categoría', 'Título', 'Abreviatura', 'Contenido', 'Estado'])
+        self.tabla.verticalHeader().hide()
+        self.tabla.setEditTriggers(QTableWidget.NoEditTriggers)
+        self.tabla.setSelectionBehavior(QTableWidget.SelectRows)
+        self.tabla.setShowGrid(False)
+        self.tabla.setStyleSheet(
+            'QTableWidget{background:#ffffff; border:1px solid #e2e8f0; border-radius:10px; color:#0f172a;}'
+            'QTableWidget::item{padding:6px 8px; border-bottom:1px solid #eef1f6;}'
+            'QTableWidget::item:selected{background:#eef4ff; color:#0f172a;}'
+            'QHeaderView::section{background:#f8fafc; color:#64748b; font-size:11px; font-weight:700;'
+            ' border:0; border-bottom:1px solid #e2e8f0; padding:8px;}')
+        self.tabla.verticalHeader().setDefaultSectionSize(38)
+        cabecera = self.tabla.horizontalHeader()
+        cabecera.setDefaultAlignment(Qt.AlignLeft | Qt.AlignVCenter)
+        for col, ancho in ((0, 50), (1, 130), (2, 190), (3, 120), (5, 300)):
+            self.tabla.setColumnWidth(col, ancho)
+        cabecera.setSectionResizeMode(4, QHeaderView.Stretch)
+        rl.addWidget(self.tabla, 1)
         acciones = QHBoxLayout()
         self.aviso = QLabel('')
         self.aviso.setObjectName('muted')
         self.aviso.setWordWrap(True)
         acciones.addWidget(self.aviso, 1)
-        acciones.addWidget(boton('Importar frases', self.ejecutar, True))
-        pl.addLayout(acciones)
-        raiz.addWidget(panel)
-
-        res = QFrame()
-        res.setObjectName('panel')
-        rl = QVBoxLayout(res)
-        rl.setContentsMargins(24, 20, 24, 20)
-        rl.setSpacing(10)
-        titulo_res = QLabel('Resultado de la importación')
-        titulo_res.setObjectName('section')
-        rl.addWidget(titulo_res)
-        self.resumen = QLabel('Todavía no se ha importado ningún archivo en esta sesión.')
-        self.resumen.setObjectName('muted')
-        self.resumen.setWordWrap(True)
-        rl.addWidget(self.resumen)
-        self.detalle = QTextEdit()
-        self.detalle.setObjectName('preview')
-        self.detalle.setReadOnly(True)
-        self.detalle.setPlaceholderText('Aquí verás el detalle de filas rechazadas si ocurriese algún problema.')
-        rl.addWidget(self.detalle, 1)
+        self.btn_cancelar = boton('Elegir otro', self.limpiar, estilo='ghost')
+        self.btn_cancelar.hide()
+        acciones.addWidget(self.btn_cancelar)
+        self.btn_importar = boton('Importar frases', self.ejecutar, True)
+        self.btn_importar.setEnabled(False)
+        acciones.addWidget(self.btn_importar)
+        rl.addLayout(acciones)
         raiz.addWidget(res, 1)
+        self.ruta.textEdited.connect(self._descartar_revision)
+
+    def _puede_crear_categorias(self):
+        return self.autenticacion is not None and getattr(self.sesion, 'rol', None) == 'administrador'
 
     def examinar(self):
         ruta, _ = QFileDialog.getOpenFileName(self, 'Seleccionar archivo Excel', '', 'Excel (*.xlsx)')
         if ruta:
-            self.ruta.setText(ruta)
-            self.aviso.setText('')
+            self.cargar(ruta)
+
+    def cargar(self, ruta):
+        self.ruta.setText(ruta)
+        self.revisar()
+
+    def revisar(self):
+        from fraseya.aplicacion.importacion_excel import analizar_excel, limpiar_ruta
+        ruta = limpiar_ruta(self.ruta.text())
+        self._descartar_revision()
+        if not ruta:
+            self.aviso.setText('Selecciona primero un archivo .xlsx.')
+            return
+        try:
+            self.filas = analizar_excel(ruta, self.gestion, self._puede_crear_categorias())
+        except SyntaxError:
+            self.resumen.setText('No se pudo leer el archivo.')
+            self.aviso.setText('El archivo Excel no es válido.')
+            return
+        except (ValueError, PermissionError, OSError) as e:
+            self.resumen.setText('No se pudo leer el archivo.')
+            self.aviso.setText(str(e))
+            return
+        validas = sum(1 for f in self.filas if not f.error)
+        errores = len(self.filas) - validas
+        nuevas = len({f.categoria.casefold() for f in self.filas if not f.error and f.categoria_nueva})
+        if not self.filas:
+            self.resumen.setText('La planilla no tiene frases debajo de los encabezados.')
+        else:
+            partes = [f'{validas} lista' + ('' if validas == 1 else 's'), f'{errores} con error' + ('' if errores == 1 else 'es')]
+            if nuevas:
+                partes.append(f'{nuevas} categoría' + ('' if nuevas == 1 else 's') + ' nueva' + ('' if nuevas == 1 else 's'))
+            self.resumen.setText(' · '.join(partes))
+        self.titulo_zona.setText(ruta.replace('\\', '/').rsplit('/', 1)[-1])
+        self.solo_errores.setVisible(errores > 0)
+        self.btn_cancelar.show()
+        self.btn_importar.setEnabled(validas > 0)
+        self.btn_importar.setText(f'Importar {validas} frase' + ('' if validas == 1 else 's') if validas else 'Importar frases')
+        self._pintar_tabla()
+
+    def _pintar_tabla(self, *_):
+        visibles = [f for f in self.filas if f.error or not self.solo_errores.isChecked()]
+        visibles = visibles[:500]
+        self.tabla.setRowCount(len(visibles))
+        for r, f in enumerate(visibles):
+            estado = f.error or ('Lista · categoría nueva' if f.categoria_nueva else 'Lista')
+            valores = (str(f.numero), f.categoria, f.titulo, f.abreviatura, f.contenido.replace('\n', ' '), estado)
+            for c, valor in enumerate(valores):
+                celda = QTableWidgetItem(valor)
+                if c == 5:
+                    celda.setForeground(QColor('#b91c1c' if f.error else '#15803d'))
+                self.tabla.setItem(r, c, celda)
+
+    def _descartar_revision(self, *_):
+        self.filas = []
+        self.tabla.setRowCount(0)
+        self.solo_errores.setChecked(False)
+        self.solo_errores.hide()
+        self.btn_cancelar.hide()
+        self.btn_importar.setEnabled(False)
+        self.btn_importar.setText('Importar frases')
+        self.titulo_zona.setText('Arrastre aquí su archivo .xlsx')
+        self.resumen.setText('Elija un archivo para ver aquí su contenido antes de importarlo.')
+        self.aviso.setText('')
+
+    def limpiar(self):
+        self.ruta.clear()
+        self._descartar_revision()
 
     def ejecutar(self):
         from fraseya.aplicacion.importacion_excel import importar_excel
@@ -699,15 +843,37 @@ class PanelImportar(QWidget):
         except (ValueError, PermissionError, OSError) as e:
             self.aviso.setText(str(e))
             return
-        self.aviso.setText('Importación finalizada.')
-        self.resumen.setText(f'Importadas: {resultado.importadas} · Rechazadas: {len(resultado.rechazadas)}')
-        if resultado.rechazadas:
-            lineas = [f'Fila {num}: {motivo}' for num, motivo in resultado.rechazadas]
-            self.detalle.setPlainText('\n'.join(lineas))
-        else:
-            self.detalle.setPlainText('Todas las filas válidas se importaron sin errores.')
+        self.btn_importar.setEnabled(False)
+        self.btn_importar.setText('Importar frases')
+        self.btn_cancelar.show()
+        n = resultado.importadas
+        self.resumen.setText(f'Importadas: {n} · Rechazadas: {len(resultado.rechazadas)}')
+        en_revision = n and self.gestion.estado_inicial() == 'pendiente'
+        self.aviso.setText('Importación finalizada. Las frases quedan en revisión hasta que un administrador las apruebe.'
+                           if en_revision else 'Importación finalizada. Ya están en Mis frases.')
+        rechazadas = dict(resultado.rechazadas)
+        for f in self.filas:
+            f.error = rechazadas.get(f.numero, '')
+        self._pintar_tabla()
+        for r in range(self.tabla.rowCount()):
+            if int(self.tabla.item(r, 0).text()) not in rechazadas:
+                self.tabla.item(r, 5).setText('Importada')
         if self._al_importar:
             self._al_importar()
+
+    def descargar_plantilla(self):
+        from fraseya.aplicacion.importacion_excel import crear_plantilla
+        ruta, _ = QFileDialog.getSaveFileName(self, 'Guardar plantilla', 'plantilla_frases.xlsx', 'Excel (*.xlsx)')
+        if not ruta:
+            return
+        if not ruta.lower().endswith('.xlsx'):
+            ruta += '.xlsx'
+        try:
+            crear_plantilla(ruta)
+        except OSError as e:
+            self.aviso.setText(str(e))
+            return
+        self.aviso.setText('Plantilla guardada. Reemplace los ejemplos por sus frases.')
 
 
 class PanelCategorias(QWidget):
@@ -726,23 +892,30 @@ class PanelCategorias(QWidget):
 
         cab, _, _ = _cabecera_panel(
             'Gestionar categorías',
-            'Crea, renombra, asigna color o elimina categorías propias vacías.',
-            accion_derecha=boton('+  Nueva categoría', self.nueva, True),
+            'Organice sus frases con nombre y color. Solo se pueden eliminar categorías vacías.',
+            accion_derecha=boton('Nueva categoría', self.nueva, True),
         )
         raiz.addLayout(cab)
 
         divisor = QSplitter(Qt.Horizontal)
+        divisor.setHandleWidth(16)
+        divisor.setStyleSheet('QSplitter::handle{background:transparent;}')
 
         izq = QFrame()
         izq.setObjectName('panel')
         il = QVBoxLayout(izq)
-        il.setContentsMargins(0, 18, 0, 10)
-        t_izq = QLabel('Categorías propias')
-        t_izq.setObjectName('section')
-        t_izq.setContentsMargins(20, 0, 20, 6)
-        il.addWidget(t_izq)
+        il.setContentsMargins(0, 14, 0, 8)
+        il.setSpacing(8)
+        self.busqueda = QLineEdit()
+        self.busqueda.setPlaceholderText('Buscar categoría…')
+        self.busqueda.textChanged.connect(lambda _t: self.recargar(self._actual['id'] if self._actual else None))
+        caja_busqueda = QHBoxLayout()
+        caja_busqueda.setContentsMargins(14, 0, 14, 0)
+        caja_busqueda.addWidget(self.busqueda)
+        il.addLayout(caja_busqueda)
         self.lista = QListWidget()
         self.lista.currentItemChanged.connect(self._seleccionar)
+        self.lista.setStyleSheet('QListWidget::item{padding:0; margin:0; border-bottom:1px solid #eef1f6;}')
         il.addWidget(self.lista)
         divisor.addWidget(izq)
 
@@ -752,43 +925,67 @@ class PanelCategorias(QWidget):
         dl.setContentsMargins(24, 22, 24, 22)
         dl.setSpacing(12)
 
+        cab_edicion = QHBoxLayout()
+        cab_edicion.setSpacing(12)
+        self.avatar = _QtLabel('')
+        self.avatar.setTextFormat(Qt.PlainText)
+        self.avatar.setFixedSize(44, 44)
+        self.avatar.setAlignment(Qt.AlignCenter)
+        cab_edicion.addWidget(self.avatar)
+        titulos_edicion = QVBoxLayout()
+        titulos_edicion.setSpacing(0)
         self.titulo_modo = QLabel('Editar categoría')
-        self.titulo_modo.setObjectName('section')
-        dl.addWidget(self.titulo_modo)
+        self.titulo_modo.setStyleSheet('font-size:20px; font-weight:800; background:transparent;')
+        titulos_edicion.addWidget(self.titulo_modo)
+        self.subtitulo_modo = QLabel('')
+        self.subtitulo_modo.setObjectName('muted')
+        titulos_edicion.addWidget(self.subtitulo_modo)
+        cab_edicion.addLayout(titulos_edicion, 1)
+        self.chip = _QtLabel('')
+        self.chip.setTextFormat(Qt.PlainText)
+        cab_edicion.addWidget(self.chip, 0, Qt.AlignVCenter)
+        dl.addLayout(cab_edicion)
+        dl.addSpacing(14)
 
-        dl.addWidget(QLabel('Nombre'))
+        etiqueta_nombre = QLabel('NOMBRE')
+        etiqueta_nombre.setObjectName('muted')
+        dl.addWidget(etiqueta_nombre)
         self.nombre = QLineEdit()
         self.nombre.setPlaceholderText('Ej. Soporte técnico')
+        self.nombre.textChanged.connect(self._actualizar_muestra)
         dl.addWidget(self.nombre)
 
-        dl.addWidget(QLabel('Color (#RRGGBB)'))
-        fila_color = QHBoxLayout()
-        self.muestra = QFrame()
-        self.muestra.setFixedSize(36, 36)
-        self.muestra.setStyleSheet('background:#2875E8; border:1px solid rgba(148,163,184,0.45); border-radius:8px;')
-        fila_color.addWidget(self.muestra)
-        self.color = QLineEdit('#2875E8')
-        self.color.textChanged.connect(self._actualizar_muestra)
-        fila_color.addWidget(self.color, 1)
-        dl.addLayout(fila_color)
-
-        et_paleta = QLabel('PALETA RÁPIDA')
-        et_paleta.setObjectName('muted')
-        dl.addWidget(et_paleta)
-
-        rejilla = QGridLayout()
-        rejilla.setSpacing(8)
-        for idx, codigo in enumerate(PALETA_CATEGORIAS):
+        dl.addSpacing(12)
+        etiqueta_color = QLabel('COLOR')
+        etiqueta_color.setObjectName('muted')
+        dl.addWidget(etiqueta_color)
+        fila_paleta = QHBoxLayout()
+        fila_paleta.setSpacing(8)
+        self._botones_color = {}
+        for codigo in PALETA_CATEGORIAS:
             b = QPushButton('')
             b.setToolTip(codigo)
-            b.setFixedSize(34, 34)
-            b.setStyleSheet(f'QPushButton {{background:{codigo}; border:2px solid transparent; border-radius:8px;}} QPushButton:hover {{border:2px solid #94a3b8;}}')
+            b.setFixedSize(32, 32)
+            b.setCursor(Qt.PointingHandCursor)
             b.clicked.connect(lambda checked=False, c=codigo: self.color.setText(c))
-            rejilla.addWidget(b, idx // 6, idx % 6)
-        wrap_paleta = QHBoxLayout()
-        wrap_paleta.addLayout(rejilla)
-        wrap_paleta.addStretch()
-        dl.addLayout(wrap_paleta)
+            self._botones_color[codigo.upper()] = b
+            fila_paleta.addWidget(b)
+        fila_paleta.addStretch()
+        dl.addLayout(fila_paleta)
+
+        dl.addSpacing(6)
+        fila_color = QHBoxLayout()
+        fila_color.setSpacing(12)
+        etiqueta_codigo = QLabel('Código')
+        etiqueta_codigo.setObjectName('muted')
+        fila_color.addWidget(etiqueta_codigo)
+        self.color = QLineEdit('#2875E8')
+        self.color.setFixedWidth(140)
+        self.color.setPlaceholderText('#RRGGBB')
+        self.color.textChanged.connect(self._actualizar_muestra)
+        fila_color.addWidget(self.color)
+        fila_color.addStretch()
+        dl.addLayout(fila_color)
 
         self.confirmacion = QFrame()
         self.confirmacion.setObjectName('inline_confirm')
@@ -809,35 +1006,65 @@ class PanelCategorias(QWidget):
 
         dl.addStretch()
         acciones = QHBoxLayout()
-        self.btn_eliminar = boton('Eliminar', self._pedir_eliminar)
+        self.btn_eliminar = boton('Eliminar', self._pedir_eliminar, estilo='danger')
         acciones.addWidget(self.btn_eliminar)
+        self.nota_eliminar = QLabel('')
+        self.nota_eliminar.setObjectName('muted')
+        acciones.addWidget(self.nota_eliminar)
         acciones.addStretch()
+        self.btn_descartar = boton('Descartar', self._descartar, estilo='ghost')
+        acciones.addWidget(self.btn_descartar)
         self.btn_guardar = boton('Guardar cambios', self.guardar, True)
         acciones.addWidget(self.btn_guardar)
         dl.addLayout(acciones)
 
         divisor.addWidget(der)
-        divisor.setSizes([340, 560])
+        divisor.setSizes([380, 620])
         raiz.addWidget(divisor, 1)
         self.recargar()
 
-    def _actualizar_muestra(self, texto):
-        col = QColor(texto.strip())
-        if col.isValid():
-            self.muestra.setStyleSheet(f'background:{col.name()}; border:1px solid rgba(148,163,184,0.45); border-radius:8px;')
+    def _color_valido(self):
+        col = QColor(self.color.text().strip())
+        return col if col.isValid() else None
+
+    def _actualizar_muestra(self, *_):
+        """Avatar, chip y paleta siguen en vivo el nombre y el color escritos."""
+        col = self._color_valido()
+        if col is None:
+            return
+        codigo = col.name()
+        nombre = self.nombre.text().strip() or 'Categoría'
+        self.avatar.setText(nombre[:1].upper())
+        self.avatar.setStyleSheet(f'background:{codigo}; color:#ffffff; border-radius:22px; font-size:18px; font-weight:800;')
+        self.chip.setText(nombre)
+        self.chip.setStyleSheet(
+            f'background:rgba({col.red()},{col.green()},{col.blue()},0.14); color:{codigo};'
+            f' border:1px solid rgba({col.red()},{col.green()},{col.blue()},0.45); border-radius:12px;'
+            ' padding:3px 12px; font-size:12px; font-weight:700;')
+        for clave, b in self._botones_color.items():
+            borde = '#0f172a' if clave == codigo.upper() else 'transparent'
+            b.setStyleSheet(f'QPushButton {{background:{clave}; border:3px solid {borde}; border-radius:16px;}}')
+
+    def _contar_frases(self, categoria_id):
+        try:
+            return len(self.gestion.repo.listar_frases(categoria_id=categoria_id))
+        except Exception:
+            return 0
 
     def recargar(self, seleccionar_id=None):
         self._ocultar_confirmacion()
+        filtro = self.busqueda.text().strip().casefold()
         self.lista.blockSignals(True)
         self.lista.clear()
         elegida = None
         for c in self.gestion.categorias_propias():
-            item = QListWidgetItem(c['nombre'])
-            muestra = QPixmap(14, 14)
-            muestra.fill(QColor(c['color']))
-            item.setIcon(QIcon(muestra))
+            if filtro and filtro not in c['nombre'].casefold():
+                continue
+            item = QListWidgetItem()
             item.setData(Qt.UserRole, c)
+            item.setSizeHint(QSize(0, 56))
             self.lista.addItem(item)
+            self.lista.setItemWidget(item, self._fila(c))
             if seleccionar_id is not None and c['id'] == seleccionar_id:
                 elegida = item
         self.lista.blockSignals(False)
@@ -850,28 +1077,68 @@ class PanelCategorias(QWidget):
         else:
             self.nueva()
 
+    def _fila(self, c):
+        fila = QWidget()
+        fila.setAttribute(Qt.WA_TransparentForMouseEvents)
+        fila.setStyleSheet('background:transparent;')
+        h = QHBoxLayout(fila)
+        h.setContentsMargins(14, 6, 14, 6)
+        h.setSpacing(12)
+        avatar = _QtLabel(c['nombre'][:1].upper())
+        avatar.setTextFormat(Qt.PlainText)
+        avatar.setFixedSize(34, 34)
+        avatar.setAlignment(Qt.AlignCenter)
+        avatar.setStyleSheet(f"background:{c['color']}; color:#ffffff; border-radius:17px; font-size:14px; font-weight:800;")
+        h.addWidget(avatar)
+        col = QVBoxLayout()
+        col.setSpacing(0)
+        nombre = QLabel(c['nombre'])
+        nombre.setStyleSheet('font-size:14px; font-weight:700; background:transparent;')
+        n = self._contar_frases(c['id'])
+        cuenta = QLabel(f'{n} frase' + ('' if n == 1 else 's'))
+        cuenta.setObjectName('muted')
+        cuenta.setStyleSheet('background:transparent;')
+        col.addWidget(nombre)
+        col.addWidget(cuenta)
+        h.addLayout(col, 1)
+        return fila
+
+    def _descartar(self):
+        item = self.lista.currentItem()
+        if item is not None:
+            self._seleccionar(item)
+        else:
+            self.nueva()
+
     def _seleccionar(self, item, *_):
         if item is None:
             return
         self._ocultar_confirmacion()
         self._actual = item.data(Qt.UserRole)
-        self.titulo_modo.setText('Editar categoría')
+        self.titulo_modo.setText(self._actual['nombre'])
+        n = self._contar_frases(self._actual['id'])
+        self.subtitulo_modo.setText(f'Categoría propia · {n} frase' + ('' if n == 1 else 's'))
         self.nombre.setText(self._actual['nombre'])
         self.color.setText(self._actual['color'])
         self.btn_guardar.setText('Guardar cambios')
         self.btn_eliminar.setEnabled(True)
+        self.nota_eliminar.setText('Solo se puede eliminar si no tiene frases.' if n else '')
         self.aviso.setText('')
+        self._actualizar_muestra()
 
     def nueva(self):
         self._ocultar_confirmacion()
         self._actual = None
         self.lista.clearSelection()
         self.titulo_modo.setText('Nueva categoría')
+        self.subtitulo_modo.setText('Elija un nombre y un color')
         self.nombre.clear()
         self.color.setText('#2875E8')
         self.btn_guardar.setText('Crear categoría')
         self.btn_eliminar.setEnabled(False)
+        self.nota_eliminar.setText('')
         self.aviso.setText('')
+        self._actualizar_muestra()
         self.nombre.setFocus()
 
     def guardar(self):
@@ -914,223 +1181,6 @@ class PanelCategorias(QWidget):
         self.recargar()
         if self._al_cambiar:
             self._al_cambiar()
-
-
-class PanelCatalogo(QWidget):
-    """Publicación y retiro de frases del catálogo compartido dentro de la ventana principal."""
-    def __init__(self, gestion, autenticacion, sesion, *, al_publicado=None, al_volver=None, parent=None, trabajos=None):
-        super().__init__(parent)
-        self.gestion = gestion
-        self.autenticacion = autenticacion
-        self.sesion = sesion
-        self._al_publicado = al_publicado
-        self._al_volver = al_volver
-        self.trabajos = trabajos or Trabajos(self)
-        self._trabajos_propios = trabajos is None
-        self.ocupada = False
-        self._modo_eliminar = False
-        self._vista_previa = None
-        self._servicio = None
-
-        raiz = QVBoxLayout(self)
-        raiz.setContentsMargins(0, 0, 0, 0)
-        raiz.setSpacing(16)
-
-        cab, self.titulo, self.subtitulo = _cabecera_panel(
-            'Publicar catálogo',
-            'Revisa el resumen de cambios antes de publicar el catálogo compartido.',
-            al_volver=al_volver,
-        )
-        raiz.addLayout(cab)
-
-        modos = QHBoxLayout()
-        self.btn_modo_publicar = boton('Publicar cambios', lambda: self.abrir(eliminar=False))
-        self.btn_modo_retirar = boton('Retirar una frase', lambda: self.abrir(eliminar=True))
-        for b in (self.btn_modo_publicar, self.btn_modo_retirar):
-            b.setObjectName('theme_toggle')
-            b.setCheckable(True)
-            modos.addWidget(b)
-        modos.addStretch()
-        raiz.addLayout(modos)
-
-        self.panel_retiro = QFrame()
-        self.panel_retiro.setObjectName('panel')
-        prl = QVBoxLayout(self.panel_retiro)
-        prl.setContentsMargins(24, 18, 24, 18)
-        prl.setSpacing(10)
-        t_ret = QLabel('Selecciona la frase compartida a retirar')
-        t_ret.setObjectName('section')
-        prl.addWidget(t_ret)
-        fila_ret = QHBoxLayout()
-        self.selector_retiro = QComboBox()
-        fila_ret.addWidget(self.selector_retiro, 1)
-        self.btn_preparar_retiro = boton('Preparar retiro', self._preparar)
-        fila_ret.addWidget(self.btn_preparar_retiro)
-        prl.addLayout(fila_ret)
-        self.panel_retiro.hide()
-        raiz.addWidget(self.panel_retiro)
-
-        panel = QFrame()
-        panel.setObjectName('panel')
-        pl = QVBoxLayout(panel)
-        pl.setContentsMargins(24, 22, 24, 22)
-        pl.setSpacing(14)
-
-        t_res = QLabel('Resumen de cambios')
-        t_res.setObjectName('section')
-        pl.addWidget(t_res)
-
-        self.tarjeta = QFrame()
-        self.tarjeta.setObjectName('card')
-        tl = QVBoxLayout(self.tarjeta)
-        tl.setContentsMargins(18, 16, 18, 16)
-        tl.setSpacing(6)
-        self.resumen_version = QLabel('Preparando vista previa…')
-        self.resumen_version.setObjectName('section')
-        tl.addWidget(self.resumen_version)
-        self.resumen_detalle = QLabel('')
-        self.resumen_detalle.setObjectName('muted')
-        self.resumen_detalle.setWordWrap(True)
-        tl.addWidget(self.resumen_detalle)
-        pl.addWidget(self.tarjeta)
-
-        self.aviso = QLabel('')
-        self.aviso.setObjectName('muted')
-        self.aviso.setWordWrap(True)
-        pl.addWidget(self.aviso)
-
-        acciones = QHBoxLayout()
-        self.btn_recomprobar = boton('Volver a comprobar', self._preparar)
-        acciones.addWidget(self.btn_recomprobar)
-        acciones.addStretch()
-        self.btn_confirmar = boton('Confirmar y publicar', self._confirmar, True)
-        self.btn_confirmar.setEnabled(False)
-        acciones.addWidget(self.btn_confirmar)
-        pl.addLayout(acciones)
-
-        raiz.addWidget(panel)
-        raiz.addStretch(1)
-
-    def abrir(self, eliminar=False, frase_seleccionada=None):
-        if self.ocupada:
-            self.aviso.setText('Ya hay una operación de catálogo en curso.')
-            self.btn_modo_publicar.setChecked(not self._modo_eliminar)
-            self.btn_modo_retirar.setChecked(self._modo_eliminar)
-            return
-        self._modo_eliminar = eliminar
-        self.btn_modo_publicar.setChecked(not eliminar)
-        self.btn_modo_retirar.setChecked(eliminar)
-        self._vista_previa = None
-        self.btn_confirmar.setEnabled(False)
-        if eliminar:
-            self.titulo.setText('Retirar del catálogo')
-            self.subtitulo.setText('Elige una frase compartida y confirma su retiro del catálogo central.')
-            self.btn_confirmar.setText('Confirmar retiro')
-            self.btn_confirmar.setObjectName('danger')
-            self.btn_confirmar.style().unpolish(self.btn_confirmar)
-            self.btn_confirmar.style().polish(self.btn_confirmar)
-            self.panel_retiro.show()
-            self.selector_retiro.clear()
-            compartidas = [f for f in self.gestion.listar() if f['origen'] == 'compartida']
-            indice_elegido = 0
-            for idx, f in enumerate(compartidas):
-                self.selector_retiro.addItem(f"{f['titulo']}  ({f['abreviatura']})", f['abreviatura'])
-                if frase_seleccionada and frase_seleccionada.get('id') == f['id']:
-                    indice_elegido = idx
-            if not compartidas:
-                self.btn_preparar_retiro.setEnabled(False)
-                self.btn_recomprobar.setEnabled(False)
-                self.resumen_version.setText('No hay frases compartidas para retirar.')
-                self.resumen_detalle.setText('')
-                self.aviso.setText('Primero publica frases en el catálogo compartido.')
-                return
-            self.btn_preparar_retiro.setEnabled(True)
-            self.btn_recomprobar.setEnabled(True)
-            self.selector_retiro.setCurrentIndex(indice_elegido)
-        else:
-            self.titulo.setText('Publicar catálogo')
-            self.subtitulo.setText('Revisa el resumen de cambios antes de publicar en el catálogo compartido.')
-            self.btn_confirmar.setText('Confirmar y publicar')
-            self.btn_confirmar.setObjectName('primary')
-            self.btn_confirmar.style().unpolish(self.btn_confirmar)
-            self.btn_confirmar.style().polish(self.btn_confirmar)
-            self.panel_retiro.hide()
-            self.btn_recomprobar.setEnabled(True)
-        self._preparar()
-
-    def _preparar(self):
-        from fraseya.aplicacion.publicacion_supabase import PublicacionSupabase
-        if self.ocupada or not self.sesion or self.sesion.token == 'offline':
-            return
-        if self._modo_eliminar and self.selector_retiro.count() == 0:
-            return
-        self._servicio = PublicacionSupabase(self.gestion.repo, self.autenticacion, self.sesion)
-        categorias = [] if self._modo_eliminar else self._servicio.recoger_categorias()
-        operaciones = self.gestion.operaciones_categorias()
-        eliminadas = (self.selector_retiro.currentData(),) if self._modo_eliminar else ()
-        self._vista_previa = None
-        self.ocupada = True
-        self.btn_confirmar.setEnabled(False)
-        self.btn_recomprobar.setEnabled(False)
-        self.btn_preparar_retiro.setEnabled(False)
-        self.resumen_version.setText('Preparando vista previa…')
-        self.resumen_detalle.setText('')
-        self.aviso.setText('Comprobando cambios con Supabase…')
-
-        def vista_lista(vista, error):
-            self.ocupada = False
-            self.btn_recomprobar.setEnabled(True)
-            self.btn_preparar_retiro.setEnabled(self.selector_retiro.count() > 0)
-            if error:
-                self.resumen_version.setText('No se pudo preparar la publicación.')
-                self.resumen_detalle.setText('')
-                self.aviso.setText(str(error))
-                return
-            self._vista_previa = vista
-            self.resumen_version.setText(f'Versión {vista.version} · {vista.cantidad_frases} frases en total')
-            self.resumen_detalle.setText(
-                f'Nuevas: {vista.nuevas}   ·   Modificadas: {vista.modificadas}   ·   Eliminadas: {vista.eliminadas}'
-            )
-            self.aviso.setText('Revisa los números y pulsa el botón de confirmación para aplicar los cambios.')
-            self.btn_confirmar.setEnabled(True)
-
-        self.trabajos.ejecutar(
-            lambda: self._servicio.preparar(categorias, eliminar=eliminadas, operaciones_categorias=operaciones),
-            vista_lista,
-        )
-
-    def _confirmar(self):
-        if self.ocupada or self._vista_previa is None or self._servicio is None:
-            return
-        vista = self._vista_previa
-        self.ocupada = True
-        self.btn_confirmar.setEnabled(False)
-        self.btn_recomprobar.setEnabled(False)
-        self.btn_preparar_retiro.setEnabled(False)
-        self.aviso.setText('Publicando cambios en Supabase…')
-
-        def publicado(resultado, error):
-            self.ocupada = False
-            self.btn_recomprobar.setEnabled(True)
-            self.btn_preparar_retiro.setEnabled(self.selector_retiro.count() > 0)
-            if error:
-                self.aviso.setText(str(error))
-                return
-            self._vista_previa = None
-            self.gestion.limpiar_operaciones_categorias()
-            self.resumen_version.setText(f'Publicado correctamente · Versión {resultado.version}')
-            self.aviso.setText('El catálogo compartido se actualizó y se iniciará la sincronización.')
-            if self._al_publicado:
-                self._al_publicado(resultado.version)
-
-        self.trabajos.ejecutar(
-            lambda: self._servicio.publicar(vista, confirmar_vacio=vista.cantidad_frases == 0),
-            publicado,
-        )
-
-    def detener(self):
-        if self._trabajos_propios:
-            self.trabajos.detener()
 
 
 class FormularioVariablesQt:

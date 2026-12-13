@@ -68,3 +68,25 @@ para el proyecto Supabase. Comprueba la versión y una frase de prueba en cada
 equipo después de publicar. Ejecuta las pruebas y lee `VALIDACION.md` y
 `SEGURIDAD.md` antes de considerar una entrega en producción. Las pruebas de
 tres clientes aislados en un ordenador no certifican tres equipos físicos.
+
+## Moderación
+
+El menú **Moderación** (solo administradores) muestra las frases propuestas por el equipo, con un
+contador rojo de las pendientes. Cada una trae una revisión automática (enlaces acortados,
+solicitud de datos de tarjeta o claves, presión de tiempo, tono amenazante, números externos,
+variables no oficiales) con los fragmentos sospechosos resaltados. La pantalla tiene pestañas por estado
+(Pendientes, Aprobadas, Rechazadas, Con cambios), búsqueda, filtro por riesgo y orden, cómo verá el cliente la
+frase, datos del autor (frases propuestas y porcentaje de aprobación) y frases parecidas del catálogo. Atajos:
+Alt+A aprobar, Alt+R rechazar, Alt+C pedir cambios, Alt+↑/↓ cambiar de frase. La decisión es siempre suya y
+**toda decisión exige un motivo**, que el autor ve en su pantalla:
+
+- **Aprobar**: el autor ya puede usar la frase.
+- **Pedir cambios** o **Rechazar**: la frase sigue bloqueada para el autor.
+
+Cuando un usuario edita el texto de una frase aprobada, vuelve a «En revisión». Aprobar una frase
+no la publica en el catálogo compartido: eso sigue siendo una publicación aparte.
+
+Limitación: la aplicación se ejecuta en el equipo de cada persona, así que el bloqueo de uso es una
+medida de control, no una barrera infalible (alguien con acceso a su propia base local podría
+alterarla). Lo que sí está garantizado es lo que llega al catálogo compartido: solo se publican
+frases aprobadas por un administrador.

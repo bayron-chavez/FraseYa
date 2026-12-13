@@ -4,6 +4,7 @@ from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import json
 import secrets
 import threading
+import time
 
 PUERTO_PUENTE_WSP = 47821
 HOST_PUENTE_WSP = '127.0.0.1'
@@ -37,13 +38,34 @@ def _limpiar_turnos(turnos_raw) -> list[dict]:
     return limpios
 
 
+def _limpiar_registro(mensajes_raw) -> list[dict]:
+    """Mensajes sueltos (con id y hora) para el registro de interacciones."""
+    if not isinstance(mensajes_raw, list):
+        return []
+    limpios = []
+    for item in mensajes_raw[:40]:
+        if not isinstance(item, dict):
+            continue
+        rol, texto = item.get('rol'), item.get('texto')
+        if rol not in ('cliente', 'agente') or not isinstance(texto, str) or not texto.strip() or len(texto) > MAX_LARGO_MENSAJE:
+            continue
+        limpios.append({'rol': rol, 'texto': texto.strip(),
+                        'id': str(item.get('id') or '')[:200], 'hora': str(item.get('hora') or '')[:80]})
+    return limpios
+
+
 class PuenteWhatsAppWeb:
     """Servidor HTTP estrictamente local (127.0.0.1) para recibir contexto desde WhatsApp Web."""
 
-    def __init__(self, al_mensaje, puerto: int = PUERTO_PUENTE_WSP, host: str = HOST_PUENTE_WSP):
+    def __init__(self, al_mensaje, puerto: int = PUERTO_PUENTE_WSP, host: str = HOST_PUENTE_WSP, al_registro=None,
+                 al_accion=None):
         if host != HOST_PUENTE_WSP:
             raise ValueError('PuenteWhatsAppWeb solo puede vincularse a 127.0.0.1.')
         self._al_mensaje = al_mensaje
+        self._al_registro = al_registro
+        self._al_accion = al_accion
+        self._panel = {'estado': 'inactivo', 'version': 0}
+        self._panel_visto = 0.0
         self._host = HOST_PUENTE_WSP
         self._puerto_solicitado = int(puerto)
         self.puerto: int = int(puerto)
@@ -51,9 +73,28 @@ class PuenteWhatsAppWeb:
         self._servidor: _ServidorPuente | None = None
         self._hilo: threading.Thread | None = None
         self._candado = threading.Lock()
+        self._candado_panel = threading.Lock()
+
+    # ── panel lateral de la extensión ─────────────────────────
+    def publicar_panel(self, estado: str, **datos) -> None:
+        """Estado que la extensión muestra en WhatsApp Web (solo en memoria)."""
+        with self._candado_panel:
+            self._panel = {'estado': estado, 'version': self._panel['version'] + 1, **datos}
+
+    def leer_panel(self) -> dict:
+        with self._candado_panel:
+            self._panel_visto = time.monotonic()
+            return dict(self._panel)
+
+    @property
+    def panel_conectado(self) -> bool:
+        return self._panel_visto > 0 and time.monotonic() - self._panel_visto < 6
 
     def _crear_manejador(self):
+        puente = self
         al_mensaje = self._al_mensaje
+        al_registro = self._al_registro
+        al_accion = self._al_accion
         token_esperado = self.token_local
 
         class _Manejador(BaseHTTPRequestHandler):
@@ -86,6 +127,11 @@ class PuenteWhatsAppWeb:
 
             def do_GET(self):
                 ruta = self.path.split('?', 1)[0]
+                if ruta == '/panel':
+                    origin = self._origin()
+                    if self._autorizado(origin):
+                        self._responder_json(200, puente.leer_panel(), origin=origin)
+                    return
                 if ruta != '/estado':
                     self._responder_json(404, {'ok': False, 'error': 'No encontrado.'})
                     return
@@ -93,7 +139,7 @@ class PuenteWhatsAppWeb:
 
             def do_OPTIONS(self):
                 ruta = self.path.split('?', 1)[0]
-                if ruta not in ('/mensaje', '/estado'):
+                if ruta not in ('/mensaje', '/estado', '/registro', '/panel', '/accion'):
                     self._responder_json(404, {'ok': False, 'error': 'No encontrado.'})
                     return
                 origin = self._origin()
@@ -152,7 +198,7 @@ class PuenteWhatsAppWeb:
 
             def do_POST(self):
                 ruta = self.path.split('?', 1)[0]
-                if ruta != '/mensaje':
+                if ruta not in ('/mensaje', '/registro', '/accion'):
                     self._responder_json(404, {'ok': False, 'error': 'No encontrado.'})
                     return
                 origin = self._origin()
@@ -160,6 +206,31 @@ class PuenteWhatsAppWeb:
                     return
                 datos = self._leer_json(origin)
                 if datos is None:
+                    return
+
+                if ruta == '/accion':
+                    if datos.get('accion') != 'generar':
+                        self._responder_json(400, {'ok': False, 'error': 'Acción no válida.'}, origin=origin)
+                        return
+                    chat_accion = datos.get('chat')
+                    if al_accion is not None:
+                        al_accion('generar', chat_accion.strip()[:200] if isinstance(chat_accion, str) else '')
+                    self._responder_json(200, {'ok': True}, origin=origin)
+                    return
+
+                if ruta == '/registro':
+                    chat_registro = datos.get('chat')
+                    mensajes = _limpiar_registro(datos.get('mensajes'))
+                    if not isinstance(chat_registro, str) or not chat_registro.strip() or not mensajes:
+                        self._responder_json(400, {'ok': False, 'error': 'Registro inválido.'}, origin=origin)
+                        return
+                    try:
+                        if al_registro is not None:
+                            al_registro(chat_registro.strip()[:200], mensajes)
+                    except Exception:
+                        self._responder_json(500, {'ok': False, 'error': 'Error al registrar.'}, origin=origin)
+                        return
+                    self._responder_json(200, {'ok': True}, origin=origin)
                     return
 
                 texto = datos.get('texto')

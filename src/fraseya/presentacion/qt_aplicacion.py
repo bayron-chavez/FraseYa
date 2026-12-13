@@ -9,6 +9,7 @@ from PySide6.QtGui import QIcon, QAction
 from PySide6.QtWidgets import QApplication, QDialog, QSystemTrayIcon, QMenu
 from fraseya.infraestructura import RepositorioSQLite
 from fraseya.infraestructura.lector_chat import LectorChat, PuenteWhatsAppWeb, VentanaChat
+from fraseya.aplicacion.interacciones import CapturaInteracciones
 from fraseya.infraestructura.sesion_guardada import SesionGuardada
 from fraseya.infraestructura.supabase import cargar_cliente, AutenticacionSupabase, ErrorSupabase, RepositorioSupabase
 from fraseya.infraestructura.teclado_global import activar_ventana
@@ -17,6 +18,7 @@ from fraseya.aplicacion.configuracion import Configuracion
 from fraseya.aplicacion.estado_sincronizacion import resumen_corto, resumen_estado
 from fraseya.aplicacion.gestion_frases import GestionFrases
 from fraseya.aplicacion.recomendaciones_ia import RecomendadorIA
+from fraseya.aplicacion.moderacion import ServicioModeracion
 from fraseya.aplicacion.servicio_sincronizacion import ServicioSincronizacion
 from fraseya.aplicacion.sesion import registrar_ultimo_perfil, ruta_bd_sesion
 from .identidad import recurso
@@ -40,14 +42,14 @@ def _texto_analizando(texto=''):
 class _AsistenteVivoQt:
     """Coordina el puente WhatsApp Web, lectura UIA, barra flotante e inserción en ventana."""
 
-    def __init__(self, ventana, cliente, obtener_expansion):
+    def __init__(self, ventana, cliente, obtener_expansion, captura=None):
         self.ventana = ventana
         self.obtener_expansion = obtener_expansion
         self.eventos = queue.Queue()
         self.detenido = False
 
         self._frases_lock = threading.Lock()
-        self._frases_snapshot = [dict(f) for f in ventana.gestion.listar()]
+        self._frases_snapshot = [dict(f) for f in ventana.gestion.utilizables()]
         self._ultimo_hwnd = None
         self._ultimo_rect = None
         self._ultima_ventana = None
@@ -55,6 +57,15 @@ class _AsistenteVivoQt:
         self._modo_demo = False
         self._lectura_en_curso = threading.Event()
         self._lector_chat = LectorChat()
+        self.captura = captura
+        self._registro_ocupado = False
+        self._ciclos_registro = 0
+        if captura is not None:
+            captura._frases = self._obtener_frases_snapshot
+            self._temporizador_registro = QTimer(ventana)
+            self._temporizador_registro.timeout.connect(self._sincronizar_registro)
+            self._temporizador_registro.start(10_000)
+            QTimer.singleShot(2000, self._sincronizar_registro)
 
         anterior_cambiar = ventana.al_cambiar
 
@@ -71,12 +82,21 @@ class _AsistenteVivoQt:
             al_resultado=lambda res: self.eventos.put(('resultado', res)),
             al_error=lambda msg: self.eventos.put(('error', msg)),
             al_analizar=lambda txt='': self.eventos.put(('analizando', _texto_analizando(txt))),
+            usar_opciones=True,
         )
+        # Panel lateral en WhatsApp Web: consulta sola cuando el cliente deja de escribir.
+        self._chat_panel = ''
+        self._ultima_consultada = ''
+        self._espera_cliente = QTimer(ventana)
+        self._espera_cliente.setSingleShot(True)
+        self._espera_cliente.setInterval(3000)
+        self._espera_cliente.timeout.connect(self._consultar_automatico)
 
         self.puente = None
         self.puente_disponible = False
         try:
-            puente = PuenteWhatsAppWeb(al_mensaje=self._al_mensaje_puente)
+            puente = PuenteWhatsAppWeb(al_mensaje=self._al_mensaje_puente, al_registro=self._al_registro_puente,
+                                        al_accion=lambda accion, chat: self.eventos.put((accion, chat)))
             puente.iniciar()
             self.puente = puente
             self.puente_disponible = True
@@ -102,13 +122,41 @@ class _AsistenteVivoQt:
         self.timer.start(800)
 
     def actualizar_snapshot(self):
-        copia = [dict(f) for f in self.ventana.gestion.listar()]
+        copia = [dict(f) for f in self.ventana.gestion.utilizables()]
         with self._frases_lock:
             self._frases_snapshot[:] = copia
 
     def _obtener_frases_snapshot(self):
         with self._frases_lock:
             return [dict(f) for f in self._frases_snapshot]
+
+    def _al_registro_puente(self, chat, mensajes):
+        if self.captura is not None:
+            self.captura.recibir(chat, mensajes)
+
+    def _sincronizar_registro(self):
+        """Cada pocos segundos: consulta si está activado, avisa al usuario y sube lo pendiente."""
+        if self.detenido or self.captura is None or self._registro_ocupado:
+            return
+        self._ciclos_registro += 1
+        consultar = self._ciclos_registro % 6 == 1          # estado: al inicio y cada minuto
+        if not consultar and not self.captura.hay_pendientes():
+            return
+        self._registro_ocupado = True
+
+        def operacion():
+            if consultar:
+                self.captura.consultar_estado()
+            if self.captura.activo:
+                self.captura.enviar()
+            return self.captura.activo
+
+        def terminado(activo, error):
+            self._registro_ocupado = False
+            if error is None:
+                self.ventana.mostrar_aviso_registro(bool(activo))
+
+        self.ventana.trabajos.ejecutar(operacion, terminado)
 
     def _al_mensaje_puente(self, texto, meta):
         self._ultimo_mensaje_ext_ts = time.monotonic()
@@ -124,11 +172,50 @@ class _AsistenteVivoQt:
             )
         else:
             registrado = self.servicio.registrar_mensaje_entrante(texto, chat=chat_meta)
+        if registrado and self._panel_abierto():
+            ultimo_rol = (turnos_meta[-1].get('rol') if turnos_meta else rol_meta) or 'cliente'
+            self.eventos.put(('turno', (chat_meta, ultimo_rol)))
+            return
         if registrado and (rol_meta or 'cliente') == 'cliente':
             self.eventos.put((
                 'aviso_suave',
                 'Mensaje nuevo en WhatsApp Web · Pulsa «Leer últimos 3»',
             ))
+
+    def _panel_abierto(self):
+        """True si la extensión está mostrando el panel lateral en WhatsApp Web."""
+        return self.puente is not None and self.puente.panel_conectado is True
+
+    def _publicar_panel(self, estado, **datos):
+        if self.puente is not None:
+            self.puente.publicar_panel(estado, chat=self._chat_panel, **datos)
+
+    def _turno_en_panel(self, chat, rol):
+        """Mensaje nuevo con el panel abierto: si es del cliente, esperar a que termine de escribir."""
+        if not self.servicio.activo:
+            return
+        cambio_chat = chat != self._chat_panel
+        self._chat_panel = chat
+        if rol != 'cliente':
+            self._espera_cliente.stop()
+            self._publicar_panel('listo')
+            return
+        if cambio_chat:
+            self._publicar_panel('listo')
+        self._espera_cliente.start()
+
+    def _consultar_automatico(self, forzar=False):
+        mensajes = self.servicio.obtener_ultimos_mensajes(chat=self._chat_panel, limite=8)
+        if not self.servicio.activo or not mensajes:
+            if forzar:
+                self._publicar_panel('error', aviso='Todavía no hay mensajes de este chat.')
+            return
+        huella = self._chat_panel + '\n' + '\n'.join(mensajes)
+        if huella == self._ultima_consultada and not forzar:
+            return
+        self._ultima_consultada = huella
+        self._publicar_panel('analizando')
+        self.servicio.analizar_mensajes(mensajes)
 
     def usar_sugerencia(self, _frase, texto):
         if not texto:
@@ -203,6 +290,7 @@ class _AsistenteVivoQt:
         if bool(activo):
             self._modo_demo = False
             self.servicio.activar()
+            self._publicar_panel('listo')
             self.controlador.establecer_activo(True)
             self.controlador.limpiar_contexto()
             self.controlador.mostrar_aviso(
@@ -218,6 +306,8 @@ class _AsistenteVivoQt:
                 self.ventana.panel_ia.establecer_estado_vivo(True, detalle)
         else:
             self.servicio.pausar()
+            self._espera_cliente.stop()
+            self._publicar_panel('inactivo')
             self.controlador.establecer_activo(False)
             if not self._modo_demo:
                 self.controlador.ocultar_todo()
@@ -324,7 +414,7 @@ class _AsistenteVivoQt:
 
     def probar_vivo(self):
         self._modo_demo = True
-        resultado = ServicioAsistenteVivo.crear_resultado_demo(self.ventana.gestion.listar())
+        resultado = ServicioAsistenteVivo.crear_resultado_demo(self.ventana.gestion.utilizables())
         self.controlador.mostrar_sugerencias(resultado, self._ultimo_rect)
         if self.ventana.panel_ia is not None:
             self.ventana.panel_ia.estado_vivo.setText(
@@ -340,6 +430,9 @@ class _AsistenteVivoQt:
             self._ultimo_rect = win.rect
             self._ultima_ventana = win
             self._modo_demo = False
+            if self._panel_abierto() and win.tipo == 'web':
+                self.controlador.ocultar_temporalmente()      # las opciones salen dentro de WhatsApp Web
+                return
             if not self.controlador.barra.isVisible():
                 self.controlador.mostrar_barra(win.rect)
             else:
@@ -354,6 +447,23 @@ class _AsistenteVivoQt:
                 tipo, dato = self.eventos.get_nowait()
             except queue.Empty:
                 break
+            if tipo == 'turno':
+                self._turno_en_panel(*dato)
+                continue
+            if tipo == 'generar':
+                self._chat_panel = dato or self._chat_panel
+                self._consultar_automatico(forzar=True)
+                continue
+            if self._panel_abierto() and tipo in ('resultado', 'analizando', 'error'):
+                # Con el panel dentro de WhatsApp Web no se abre la ventana flotante.
+                if tipo == 'resultado':
+                    self._publicar_panel('opciones', tema=dato.tema, opciones=[
+                        {'tono': o.etiqueta.split('·', 1)[-1].strip(), 'texto': str(o.frase.get('contenido') or ''), 'fuente': o.motivo}
+                        for o in dato.opciones])
+                elif tipo == 'error':
+                    self._publicar_panel('error', aviso=str(dato))
+                self.controlador.establecer_cargando(False)
+                continue
             if tipo == 'resultado':
                 self.controlador.establecer_cargando(False)
                 rect = (
@@ -428,7 +538,14 @@ def _crear_bandeja(ventana, sincronizar):
 
 def _ejecutar_sesion(app, auth, sesion, ruta_usuario, con_teclado, anfitrion):
     with RepositorioSQLite(ruta_usuario) as repo:
-        ventana = VentanaQt(GestionFrases(repo), autenticacion=auth, sesion=sesion)
+        # Quien no es administrador verificado necesita aprobación para usar sus frases nuevas.
+        es_admin = sesion.token != 'offline' and sesion.rol == 'administrador'
+        gestion = GestionFrases(repo)
+        gestion.exigir_aprobacion = not es_admin
+        gestion.autor_actual = sesion.usuario if sesion.token != 'offline' else ''
+        if es_admin:
+            repo.aprobar_propias()
+        ventana = VentanaQt(gestion, autenticacion=auth, sesion=sesion)
         expansion = None
         eventos = queue.Queue()
         detenido = False
@@ -447,6 +564,50 @@ def _ejecutar_sesion(app, auth, sesion, ruta_usuario, con_teclado, anfitrion):
             except (ImportError, OSError, RuntimeError) as e:
                 ventana.estado.setText('Expansión de teclado no disponible: ' + str(e))
 
+        moderacion = (ServicioModeracion(repo, auth.cliente)
+                      if sesion.token != 'offline' and not es_admin else None)
+        moderacion_en_curso = False
+
+        def sincronizar_moderacion():
+            """Usuario: envía lo pendiente y trae las decisiones. Administrador: actualiza el contador."""
+            nonlocal moderacion_en_curso
+            if es_admin:
+                if ventana.panel_moderacion is not None:
+                    ventana.panel_moderacion.contar_pendientes()
+                return
+            if moderacion is None or moderacion_en_curso:
+                return
+            lote = moderacion.preparar()
+            if not lote and not repo.frases_enviadas():
+                return
+            moderacion_en_curso = True
+
+            def terminado(resultado, error):
+                nonlocal moderacion_en_curso
+                moderacion_en_curso = False
+                if error is not None:
+                    return   # sin red o sin permiso: se reintenta en la próxima ronda
+                if moderacion.aplicar(*resultado):
+                    ventana.refrescar()
+                    ventana.frases_cambiaron()
+                    ventana.mostrar_aviso('Un administrador revisó sus frases. Compruebe su estado en Mis frases.', 'info')
+
+            ventana.trabajos.ejecutar(lambda: moderacion.transmitir(lote), terminado)
+
+        anterior_al_cambiar = ventana.al_cambiar
+
+        def al_cambiar_con_moderacion():
+            if anterior_al_cambiar:
+                anterior_al_cambiar()
+            sincronizar_moderacion()
+
+        ventana.al_cambiar = al_cambiar_con_moderacion
+        temporizador_moderacion = QTimer(ventana)
+        temporizador_moderacion.timeout.connect(sincronizar_moderacion)
+        if sesion.token != 'offline':
+            temporizador_moderacion.start(60_000)
+            QTimer.singleShot(1500, sincronizar_moderacion)
+
         def configurar_ajustes(a):
             servicio.configurar(a.intervalo_sincronizacion_min)
             if expansion:
@@ -458,12 +619,14 @@ def _ejecutar_sesion(app, auth, sesion, ruta_usuario, con_teclado, anfitrion):
                 return
             ventana.sincronizacion.mostrar('comprobando', *resumen_corto(repo, 'comprobando'))
             servicio.solicitar()
+            sincronizar_moderacion()
 
         ventana.al_configurar = configurar_ajustes
         ventana.al_sincronizar = sincronizar
 
         asistente_vivo = (
-            _AsistenteVivoQt(ventana, auth.cliente, lambda: expansion)
+            _AsistenteVivoQt(ventana, auth.cliente, lambda: expansion,
+                             captura=None if es_admin else CapturaInteracciones(auth.cliente))
             if sesion.token != 'offline'
             else None
         )

@@ -40,6 +40,8 @@ def test_compartida_solo_lectura_y_copia_propia(app):
         categoria=repo.crear_categoria(catalogo,'General')
         ident=repo.crear_frase(categoria,'Compartida','!central','Texto central','compartida')
         v=VentanaQt(g,True)
+        assert v.seleccion is None            # al abrir no hay nada seleccionado
+        v.lista.setCurrentRow(0)
         assert v.seleccion['id']==ident
         assert v.contenido.isReadOnly() and not v.guardar.isEnabled() and not v.eliminar.isEnabled()
         v.duplicar()
@@ -79,6 +81,7 @@ def test_todas_las_secciones_se_abren_en_la_misma_ventana(app):
         assert not hasattr(v, 'nav_usuarios')
 
         v.cambiar_vista(False)
+        v.lista.setCurrentRow(0)
         v.copiar()
         assert v.paginas.currentWidget() is v.panel_variables and sin_dialogos_visibles()
         v.panel_variables.entradas['nombre'].setText('Ana')
@@ -207,6 +210,7 @@ def test_interfaz_siempre_en_tema_claro_sin_control_para_cambiarlo(app, tmp_path
 
         # Verificar que widgets de scroll usan scroll_content y no background:white
         v.abrir_ia()
+        v.lista.setCurrentRow(0)
         v.copiar()
         assert any(w.objectName() == 'scroll_content' for w in v.panel_ia.findChildren(QWidget))
         assert any(w.objectName() == 'scroll_content' for w in v.panel_empresa.findChildren(QWidget))

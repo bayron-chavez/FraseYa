@@ -22,7 +22,14 @@ CREATE TABLE IF NOT EXISTS FRASE (
     abreviatura TEXT NOT NULL COLLATE NOCASE UNIQUE CHECK(length(trim(abreviatura)) > 0),
     contenido TEXT NOT NULL CHECK(length(trim(contenido)) > 0),
     origen TEXT NOT NULL CHECK(origen IN ('propia', 'compartida')),
-    actualizado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP
+    actualizado TEXT NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    estado_moderacion TEXT NOT NULL DEFAULT 'aprobada'
+        CHECK(estado_moderacion IN ('pendiente', 'aprobada', 'rechazada', 'cambios')),
+    motivo_moderacion TEXT NOT NULL DEFAULT '',
+    moderacion_enviada INTEGER NOT NULL DEFAULT 0 CHECK(moderacion_enviada IN (0, 1)),
+    clave_remota TEXT,
+    autor TEXT NOT NULL DEFAULT '',
+    creada TEXT
 );
 CREATE TABLE IF NOT EXISTS VARIABLE (
     id INTEGER PRIMARY KEY,

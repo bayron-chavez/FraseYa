@@ -59,6 +59,10 @@ _DETALLES = {
         'banner_aviso_borde': '#fde68a',
         'banner_error_fondo': '#fef2f2',
         'banner_error_borde': '#fecaca',
+        'insignia_ok_texto': '#047857',
+        'insignia_aviso_texto': '#92400e',
+        'insignia_error_texto': '#b91c1c',
+        'insignia_info_texto': '#246bcc',
         'boton_fondo': '#ffffff',
         'boton_borde': '#e2e8f1',
         'boton_hover': '#eff5fe',
@@ -138,6 +142,10 @@ _DETALLES = {
         'banner_aviso_borde': '#b45309',
         'banner_error_fondo': '#2d161b',
         'banner_error_borde': '#b91c1c',
+        'insignia_ok_texto': '#6ee7b7',
+        'insignia_aviso_texto': '#fcd34d',
+        'insignia_error_texto': '#fca5a5',
+        'insignia_info_texto': '#93c5fd',
         'boton_fondo': '#1e293b',
         'boton_borde': '#334155',
         'boton_hover': '#273549',
@@ -395,6 +403,27 @@ QPushButton#theme_toggle, QPushButton#toggle_tema {{background:{c['toggle_fondo'
 QPushButton#theme_toggle:hover, QPushButton#toggle_tema:hover {{background:{c['toggle_hover_fondo']}; border:1px solid {c['toggle_hover_borde']}; color:{c['toggle_hover_texto']};}}
 QPushButton#theme_toggle:checked, QPushButton#toggle_tema:checked {{background:{c['toggle_checked_fondo']}; border:1px solid {c['toggle_checked_borde']}; color:{c['toggle_checked_texto']};}}
 QPushButton#theme_toggle:disabled, QPushButton#toggle_tema:disabled {{color:{c['boton_disabled_texto']}; background:{c['boton_disabled_fondo']}; border:1px solid {c['boton_disabled_borde']};}}
+QLabel#insignia {{background:{c['boton_hover']}; border:1px solid {c['boton_hover_borde']}; border-radius:9px; padding:2px 10px; color:{c['texto_tenue']}; font-size:11px; font-weight:700;}}
+QLabel#insignia[tono="ok"] {{background:{c['banner_ok_fondo']}; border:1px solid {c['banner_ok_borde']}; color:{c['insignia_ok_texto']};}}
+QLabel#insignia[tono="aviso"] {{background:{c['banner_aviso_fondo']}; border:1px solid {c['banner_aviso_borde']}; color:{c['insignia_aviso_texto']};}}
+QLabel#insignia[tono="error"] {{background:{c['banner_error_fondo']}; border:1px solid {c['banner_error_borde']}; color:{c['insignia_error_texto']};}}
+QLabel#insignia[tono="info"] {{background:{c['banner_info_fondo']}; border:1px solid {c['banner_info_borde']}; color:{c['insignia_info_texto']};}}
+QPushButton#volver_redondo {{background:{c['boton_fondo']}; border:1px solid {c['boton_borde']}; border-radius:19px; color:{c['texto']}; font-size:22px; font-weight:700; padding:0 0 3px 0;}}
+QPushButton#volver_redondo:hover {{background:{c['boton_hover']}; border:1px solid {c['boton_hover_borde']}; color:{c['toggle_checked_texto']};}}
+QPushButton#nav_frase {{background:{c['boton_fondo']}; border:1px solid {c['boton_borde']}; border-radius:8px; color:{c['texto']}; font-size:18px; font-weight:700; padding:0 0 2px 0;}}
+QPushButton#nav_frase:hover {{background:{c['boton_hover']}; border:1px solid {c['boton_hover_borde']}; color:{c['toggle_checked_texto']};}}
+QPushButton#nav_frase:disabled {{background:{c['boton_disabled_fondo']}; border:1px solid {c['boton_disabled_borde']}; color:{c['boton_disabled_texto']};}}
+QPushButton#miga {{background:transparent; border:0; padding:0 2px; color:{c['chip_texto']}; font-weight:600;}}
+QPushButton#miga:hover {{color:{c['primario_hover']};}}
+QLabel#miga_sep {{background:transparent; border:0; color:{c['texto_tenue']};}}
+QLabel#miga_actual {{background:transparent; border:0; color:{c['texto']}; font-weight:700;}}
+QFrame#pestana {{background:{c['boton_fondo']}; border:1px solid {c['boton_borde']}; border-radius:12px;}}
+QFrame#pestana:hover {{background:{c['boton_hover']}; border:1px solid {c['boton_hover_borde']};}}
+QFrame#pestana[activa="true"] {{background:{c['toggle_checked_fondo']}; border:1px solid {c['toggle_checked_borde']};}}
+QFrame#pestana QLabel#pestana_nombre {{background:transparent; border:0; color:{c['texto']}; font-weight:700;}}
+QFrame#pestana[activa="true"] QLabel#pestana_nombre {{color:{c['toggle_checked_texto']};}}
+QFrame#pestana QLabel#pestana_cuenta {{background:{c['boton_hover']}; border:1px solid {c['boton_hover_borde']}; border-radius:10px; padding:0 6px; color:{c['texto_tenue']}; font-size:11px; font-weight:700;}}
+QFrame#pestana[activa="true"] QLabel#pestana_cuenta {{background:{c['boton_fondo']}; border:1px solid {c['toggle_checked_borde']}; color:{c['toggle_checked_texto']};}}
 QFrame#lateral {{background:#0a1f5c; border:0;}}
 QFrame#lateral QLabel {{background:transparent; color:#c7d5f5;}}
 QFrame#lateral QLabel#lateral_marca {{color:#ffffff; font-size:17px; font-weight:700;}}
@@ -423,10 +452,11 @@ QPushButton#enlace:hover {{background:{c['nav_hover_fondo']}; border:0;}}
 QPushButton#enlace:disabled {{background:transparent; border:0; color:{c['boton_disabled_texto']};}}
 QPushButton#variable {{border-radius:14px; padding:5px 12px;}}
 QWidget#pagina_frases QLabel#titulo_editor {{font-size:18px; font-weight:700;}}
-QWidget#pagina_frases QLabel#estado_propia, QWidget#pagina_frases QLabel#estado_compartida, QWidget#pagina_frases QLabel#estado_nueva {{border-radius:11px; padding:0 11px; font-size:12px; font-weight:600;}}
-QWidget#pagina_frases QLabel#estado_propia {{background:#e8f0fe; color:#1d5fd1;}}
-QWidget#pagina_frases QLabel#estado_compartida {{background:#eef2f7; color:#334155;}}
-QWidget#pagina_frases QLabel#estado_nueva {{background:#fff4e0; color:#8a4d00;}}
+QWidget#pagina_frases QLabel#estado_punto {{font-size:10px;}}
+QWidget#pagina_frases QLabel#estado_texto {{color:#334155; font-size:13px; font-weight:600;}}
+QWidget#pagina_frases QLabel#estado_lectura {{color:#475569; font-size:13px; font-weight:500;}}
+QLabel#pie_texto {{color:#334155; font-size:13px; font-weight:600;}}
+QFrame#pie_separador {{background:#cbd5e1; border:0;}}
 QFrame#separador_editor {{background:{c['lista_borde_item']}; border:0;}}
 QFrame#barra_acciones {{background:{c['campo_fondo']}; border:1px solid {c['campo_borde']}; border-radius:9px;}}
 QPushButton#segmento, QPushButton#segmento_peligro {{background:transparent; border:0; border-radius:0; padding:6px 8px; color:#0a1f5c;}}

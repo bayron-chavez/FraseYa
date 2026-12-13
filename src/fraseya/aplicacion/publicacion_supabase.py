@@ -19,6 +19,13 @@ class PublicacionSupabase(ServicioPublicacion):
             raise ErrorAutorizacion(str(error)) from None
         return self.remoto
 
+    def registrar_metadatos(self, metadatos):
+        """Guarda autor y fechas (solo los ve el administrador). Un fallo no deshace la publicación."""
+        if not metadatos:
+            return
+        self.auth.cliente.solicitar('POST', '/rest/v1/rpc/fraseya_meta_registrar',
+                                    {'p_frases': metadatos, 'p_editor': ''})
+
     def publicar(self, vista, confirmar_vacio=False):
         self.auth.validar(self.sesion, administrador=True)
         version = leer_version(vista.metadata)

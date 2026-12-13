@@ -53,3 +53,71 @@ actividad. La app no implementa respaldos del catálogo en la nube.
 Fuentes: https://supabase.com/pricing,
 https://supabase.com/docs/guides/database/postgres/row-level-security,
 https://supabase.com/docs/guides/database/functions.
+
+## Moderación de frases
+
+Desde esta versión, una frase nueva o editada por un usuario queda **en revisión**: no se
+puede expandir, copiar ni usar en sugerencias hasta que un administrador la apruebe. Los
+administradores no están sujetos a revisión.
+
+Para activarlo en un proyecto existente ejecuta UNA vez, en el SQL Editor,
+`supabase/migrations/202610120005_moderacion.sql`. Crea la tabla `fraseya_propuestas` (sin
+acceso directo para nadie) y cuatro funciones: `fraseya_proponer`, `fraseya_mis_propuestas`,
+`fraseya_propuestas_listar` y `fraseya_propuesta_resolver`. La migración no se aplica
+automáticamente desde la aplicación. Sin ella, los usuarios verán sus frases como «En revisión»
+y no podrán usarlas hasta que se aplique y un administrador las apruebe.
+
+Después ejecuta `supabase/migrations/202610140007_moderacion_motivo.sql`: reemplaza `fraseya_propuesta_resolver`
+para que **toda** decisión (también aprobar) exija un motivo no vacío.
+
+Límites: un administrador no puede revisar sus propias frases, toda decisión exige un
+motivo, y cada usuario puede tener como máximo 200 frases pendientes. Lo que no está aprobado
+tampoco llega al catálogo compartido al publicar.
+
+## Administración del catálogo compartido
+
+La pantalla **Catálogo compartido** (solo administradores) lista todas las frases que recibe el equipo, con
+quién las creó, cuándo, y permite editarlas, moverlas de categoría y retirarlas. Editar, mover y retirar
+publican una versión nueva de inmediato. Una frase retirada deja un registro (pestaña **Retiradas**) desde
+el que el administrador puede restaurarla.
+
+Para activarlo ejecuta UNA vez, en el SQL Editor, `supabase/migrations/202610130006_catalogo_admin.sql`.
+Crea las tablas `fraseya_frases_meta` (autor y fechas por frase) y `fraseya_retiradas`, sin acceso directo para
+nadie, y funciones que solo ejecuta un administrador activo. **No modifica el catálogo ni su formato**: los
+equipos con versiones anteriores de FraseYa siguen sincronizando con normalidad. Sin la migración la pantalla
+funciona, pero editar, mover y retirar publican sin guardar el registro (la aplicación lo avisa), y el autor y
+las fechas aparecen como «Sin registro».
+
+El autor y las fechas se registran desde esta versión: las frases publicadas antes muestran «Sin registro» hasta
+que se editen o se vuelvan a publicar. Un administrador puede cambiar el texto de cualquier frase del catálogo;
+la abreviatura no se puede cambiar desde esta pantalla.
+
+## Interacciones de WhatsApp Web
+
+La pantalla **Interacciones** (solo administradores) muestra las conversaciones recientes entre los usuarios
+y los clientes. Para activarla:
+
+1. Informe a su equipo y a sus clientes y confirme que la ley de protección de datos de su país lo permite.
+2. Ejecute UNA vez en el SQL Editor `supabase/migrations/202610150008_interacciones.sql`.
+3. En la app, como administrador, abra **Interacciones** y pulse **Activar registro** (nace desactivado).
+4. Cada usuario necesita la extensión `extension_wsp` actualizada en WhatsApp Web (recárguela en
+   `chrome://extensions`).
+
+Se guardan solo mensajes de texto cargados en WhatsApp Web mientras FraseYa está abierta: no es un historial
+completo y no incluye imágenes ni audios. Teléfonos, números de tarjeta y claves se ocultan antes de salir del
+equipo. Los mensajes se borran a los 90 días. El usuario ve un aviso permanente mientras el registro está activo.
+Las conversaciones de los administradores no se registran.
+
+## Asistente dentro de WhatsApp Web
+
+Con el asistente activo, la extensión muestra un panel lateral en WhatsApp Web con hasta 3 respuestas cuando
+el cliente deja de escribir (3 segundos). La IA usa solo el perfil de empresa y las frases; si no tiene el dato,
+lo dice y no propone nada. El usuario revisa y envía.
+
+1. Ejecute `supabase/migrations/202610160009_conocimiento_ia.sql` (precios, preguntas frecuentes, políticas y
+   temas vetados en **Perfil de empresa**).
+2. Vuelva a desplegar la función: `supabase functions deploy fraseya-ia`. Sin esto, la app usa el modo anterior.
+3. Recargue la extensión en `chrome://extensions` (versión 1.1.0) y luego la pestaña de WhatsApp Web.
+
+Límite actual: 5 consultas por minuto y 50 al día por usuario. Cada consulta envía a Gemini los mensajes
+recientes del chat (con teléfonos, tarjetas y claves ocultos) y el perfil de empresa.

@@ -9,6 +9,17 @@ import sqlite3
 
 from fraseya.dominio.reglas import COLOR_DEFECTO, COMPARTIDA, ORIGENES_VALIDOS, PROPIA, extraer_marcadores
 
+ESTADOS_MODERACION = ('pendiente', 'aprobada', 'rechazada', 'cambios')
+_COLUMNAS_MODERACION = (
+    "estado_moderacion TEXT NOT NULL DEFAULT 'aprobada' "
+    "CHECK(estado_moderacion IN ('pendiente', 'aprobada', 'rechazada', 'cambios'))",
+    "motivo_moderacion TEXT NOT NULL DEFAULT ''",
+    'moderacion_enviada INTEGER NOT NULL DEFAULT 0 CHECK(moderacion_enviada IN (0, 1))',
+    'clave_remota TEXT',
+    "autor TEXT NOT NULL DEFAULT ''",
+    'creada TEXT',
+)
+
 
 class RepositorioSQLite:
     def __init__(self, ruta=None):
@@ -22,7 +33,7 @@ class RepositorioSQLite:
         self.db.execute('PRAGMA busy_timeout = 5000')
         try:
             version = self.db.execute('PRAGMA user_version').fetchone()[0]
-            if version not in (0, 1):
+            if version not in (0, 1, 2, 3):
                 raise ValueError(f'Versión de esquema no compatible: {version}')
             # No modifica la BD de dos tablas del prototipo anterior.
             existentes = {r[0].upper() for r in self.db.execute(
@@ -30,10 +41,20 @@ class RepositorioSQLite:
             if version == 0 and existentes:
                 raise ValueError('La base existente requiere una migración explícita.')
             script = Path(__file__).with_name('schema.sql').read_text(encoding='utf-8')
-            self.db.executescript('BEGIN IMMEDIATE;\n' + script + '\nPRAGMA user_version = 1;\nCOMMIT;')
+            self.db.executescript('BEGIN IMMEDIATE;\n' + script + '\nPRAGMA user_version = 3;\nCOMMIT;')
+            self._migrar_moderacion()
         except Exception:
             self.db.close()
             raise
+
+    def _migrar_moderacion(self):
+        """Bases de la versión 1: agrega las columnas de moderación; las frases existentes quedan aprobadas."""
+        existentes = {r[1] for r in self.db.execute('PRAGMA table_info(FRASE)')}
+        with self.db:
+            for definicion in _COLUMNAS_MODERACION:
+                if definicion.split()[0] not in existentes:
+                    self.db.execute('ALTER TABLE FRASE ADD COLUMN ' + definicion)
+            self.db.execute('UPDATE FRASE SET creada=actualizado WHERE creada IS NULL')
 
     def cerrar(self):
         self.db.close()
@@ -125,25 +146,27 @@ class RepositorioSQLite:
             [(frase_id, nombre, orden) for orden, nombre in enumerate(extraer_marcadores(contenido))],
         )
 
-    def _crear_frase(self, categoria_id, titulo, abreviatura, contenido, origen):
+    def _crear_frase(self, categoria_id, titulo, abreviatura, contenido, origen, estado='aprobada', autor=''):
+        if estado not in ESTADOS_MODERACION:
+            raise ValueError('Estado de moderación inválido.')
         titulo = self._texto(titulo, 'Título')
         abreviatura = self._texto(abreviatura, 'Abreviatura')
         contenido = self._texto(contenido, 'Contenido')
         ident = self.db.execute(
-            '''INSERT INTO FRASE(categoria_id,titulo,abreviatura,contenido,origen)
-               VALUES(?,?,?,?,?)''',
-            (categoria_id, titulo, abreviatura, contenido, self._origen(origen)),
+            '''INSERT INTO FRASE(categoria_id,titulo,abreviatura,contenido,origen,estado_moderacion,autor,creada)
+               VALUES(?,?,?,?,?,?,?,CURRENT_TIMESTAMP)''',
+            (categoria_id, titulo, abreviatura, contenido, self._origen(origen), estado, (autor or '')[:254]),
         ).lastrowid
         self._guardar_variables(ident, contenido)
         return ident
 
-    def crear_frase(self, categoria_id, titulo, abreviatura, contenido, origen=PROPIA):
+    def crear_frase(self, categoria_id, titulo, abreviatura, contenido, origen=PROPIA, estado='aprobada', autor=''):
         with self.db:
-            return self._crear_frase(categoria_id, titulo, abreviatura, contenido, origen)
+            return self._crear_frase(categoria_id, titulo, abreviatura, contenido, origen, estado, autor)
 
     def importar_frase_en_categoria(
         self, catalogo_id, nombre_categoria, titulo, abreviatura, contenido,
-        *, categoria_id=None, color=COLOR_DEFECTO,
+        *, categoria_id=None, color=COLOR_DEFECTO, estado='aprobada', autor='',
     ):
         """Crea la categoría si no existe y guarda la frase propia en una única transacción."""
         with self.db:
@@ -155,7 +178,7 @@ class RepositorioSQLite:
                     (catalogo_id, self._texto(nombre_categoria, 'Nombre'), color),
                 ).lastrowid
                 creada = True
-            frase_id = self._crear_frase(cat_id, titulo, abreviatura, contenido, PROPIA)
+            frase_id = self._crear_frase(cat_id, titulo, abreviatura, contenido, PROPIA, estado, autor)
             return cat_id, frase_id, creada
 
     def obtener_frase(self, ident):
@@ -186,7 +209,10 @@ class RepositorioSQLite:
             por_id[var['frase_id']]['variables'].append(var)
         return frases
 
-    def actualizar_frase(self, ident, categoria_id, titulo, abreviatura, contenido):
+    def actualizar_frase(self, ident, categoria_id, titulo, abreviatura, contenido, estado=None):
+        """Con `estado`, la frase vuelve a ese estado de moderación y debe enviarse de nuevo."""
+        if estado is not None and estado not in ESTADOS_MODERACION:
+            raise ValueError('Estado de moderación inválido.')
         with self.db:
             self.obtener_frase(ident)
             contenido = self._texto(contenido, 'Contenido')
@@ -197,6 +223,36 @@ class RepositorioSQLite:
                  self._texto(abreviatura, 'Abreviatura'), contenido, ident),
             )
             self._guardar_variables(ident, contenido)
+            if estado is not None:
+                self.db.execute(
+                    "UPDATE FRASE SET estado_moderacion=?,motivo_moderacion='',moderacion_enviada=0 WHERE id=?",
+                    (estado, ident))
+
+    def establecer_moderacion(self, ident, estado, motivo='', *, enviada=None, clave=None):
+        if estado not in ESTADOS_MODERACION:
+            raise ValueError('Estado de moderación inválido.')
+        with self.db:
+            self.obtener_frase(ident)
+            self.db.execute('UPDATE FRASE SET estado_moderacion=?,motivo_moderacion=? WHERE id=?',
+                            (estado, (motivo or '')[:500], ident))
+            if enviada is not None:
+                self.db.execute('UPDATE FRASE SET moderacion_enviada=? WHERE id=?', (1 if enviada else 0, ident))
+            if clave is not None:
+                self.db.execute('UPDATE FRASE SET clave_remota=? WHERE id=?', (clave, ident))
+
+    def aprobar_propias(self):
+        """Para quien no está sujeto a revisión (administrador): todo lo propio queda aprobado."""
+        with self.db:
+            self.db.execute("UPDATE FRASE SET estado_moderacion='aprobada',motivo_moderacion='' "
+                            "WHERE origen='propia' AND estado_moderacion!='aprobada'")
+
+    def frases_por_enviar(self):
+        return self._filas("SELECT * FROM FRASE WHERE origen='propia' AND estado_moderacion='pendiente' "
+                           'AND moderacion_enviada=0 ORDER BY id')
+
+    def frases_enviadas(self):
+        return self._filas("SELECT * FROM FRASE WHERE origen='propia' AND moderacion_enviada=1 "
+                           'AND clave_remota IS NOT NULL ORDER BY id')
 
     def eliminar_frase(self, ident):
         with self.db:
@@ -245,15 +301,18 @@ class RepositorioSQLite:
     def listar_sincronizaciones(self):
         return self._filas('SELECT * FROM SINCRONIZACION ORDER BY id DESC')
 
-    def reemplazar_compartidas(self, version, autor, fecha_publicacion, categorias, *, origen_sync=None):
+    def reemplazar_compartidas(self, version, autor, fecha_publicacion, categorias, *, origen_sync=None, eliminar_propias=()):
         """Reemplaza el conjunto compartido completo o no cambia nada.
 
         categorias: lista de {nombre, color, frases: [{titulo, abreviatura, contenido}]}.
         Una abreviatura compartida en conflicto con una propia rechaza toda la
-        actualización. Nunca elimina ni modifica frases propias.
+        actualización. Nunca elimina ni modifica frases propias, salvo las de `eliminar_propias`: copias
+        propias que acaban de publicarse y ya llegan idénticas en el catálogo compartido.
         """
         self._version(version)
         with self.db:
+            for ident in eliminar_propias:
+                self.db.execute("DELETE FROM FRASE WHERE id=? AND origen='propia'", (ident,))
             self.db.execute('DELETE FROM FRASE WHERE origen=?', (COMPARTIDA,))
             self.db.execute('DELETE FROM CATALOGO WHERE origen=?', (COMPARTIDA,))
             catalogo_id = self.db.execute(

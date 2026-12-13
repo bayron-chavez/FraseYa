@@ -1,9 +1,11 @@
 """Ventana única de FraseYa: el acceso y la aplicación son páginas de la misma ventana."""
-from PySide6.QtCore import Qt, QEventLoop
+from PySide6.QtCore import Qt, QEventLoop, QEvent
 from PySide6.QtGui import QIcon
 from PySide6.QtWidgets import QDialog, QStackedWidget, QWidget
 
 from .identidad import recurso
+from .qt_barra import ControlesVentana, procesar_evento_nativo
+from .qt_transiciones import aparecer
 
 
 class VentanaUnica(QStackedWidget):
@@ -11,6 +13,24 @@ class VentanaUnica(QStackedWidget):
         super().__init__()
         self.setWindowTitle('FraseYa')
         self.setWindowIcon(QIcon(str(recurso('fraseya.ico'))))
+        # Barra de título integrada: los botones de ventana flotan sobre el contenido.
+        self.controles = ControlesVentana(self)
+        self.controles.colocar()
+
+    def nativeEvent(self, tipo, mensaje):
+        resultado = procesar_evento_nativo(self, tipo, mensaje, self.controles)
+        if resultado is not None:
+            return resultado
+        return super().nativeEvent(tipo, mensaje)
+
+    def resizeEvent(self, evento):
+        super().resizeEvent(evento)
+        self.controles.colocar()
+
+    def changeEvent(self, evento):
+        super().changeEvent(evento)
+        if evento.type() == QEvent.WindowStateChange:
+            self.controles.actualizar_estado()
 
     def mostrar(self, pagina):
         """Coloca la página (diálogo o ventana) en la ventana única y retira la anterior."""
@@ -20,6 +40,9 @@ class VentanaUnica(QStackedWidget):
         self.addWidget(pagina)
         self.setCurrentWidget(pagina)
         pagina.show()
+        self.controles.colocar()
+        if anterior is not None:
+            aparecer(pagina, 220)
         if anterior is not None and anterior is not pagina:
             self.quitar(anterior)
         if not self.isVisible():

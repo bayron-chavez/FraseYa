@@ -12,7 +12,7 @@ class ArranqueAplicacionTests(unittest.TestCase):
     def test_arranque_repetido_conserva_base(self):
         with tempfile.TemporaryDirectory() as folder:
             ruta = Path(folder) / 'datos' / 'catalogo.db'
-            esperado = {'version_esquema': 1, 'cantidad_frases': 0}
+            esperado = {'version_esquema': 3, 'cantidad_frases': 0}
             self.assertEqual(preparar_aplicacion(ruta), esperado)
             self.assertEqual(preparar_aplicacion(ruta), esperado)
             self.assertTrue(ruta.exists())

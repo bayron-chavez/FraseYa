@@ -24,7 +24,7 @@ class RepositorioTests(unittest.TestCase):
         names = {r[0] for r in self.repo.db.execute("SELECT name FROM sqlite_master WHERE type='table'")}
         self.assertEqual(names, {'CATALOGO', 'CATEGORIA', 'FRASE', 'VARIABLE', 'SINCRONIZACION', 'CONFIGURACION'})
         self.assertEqual(self.repo.db.execute('PRAGMA foreign_keys').fetchone()[0], 1)
-        self.assertEqual(self.repo.db.execute('PRAGMA user_version').fetchone()[0], 1)
+        self.assertEqual(self.repo.db.execute('PRAGMA user_version').fetchone()[0], 3)
 
     def test_crud_frases_y_variables(self):
         ident = self.frase()

@@ -70,7 +70,11 @@ class RecomendadorIA:
         try:
             return self.cliente.solicitar('POST', '/functions/v1/fraseya-ia', pedido)
         except ErrorSupabase as error:
-            raise ErrorSupabase(self._MENSAJES_HTTP.get(error.estado, str(error)), error.estado) from None
+            texto = self._MENSAJES_HTTP.get(error.estado, str(error))
+            motivo = getattr(error, 'motivo', '')
+            if motivo:
+                texto = f'{texto} (motivo: {motivo})'
+            raise ErrorSupabase(texto, error.estado) from None
 
     def generar(self, mensaje, frases):
         pedido, _ = preparar(mensaje, frases, permitir_vacio=True)

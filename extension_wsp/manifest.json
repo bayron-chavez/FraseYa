@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "FraseYa · Lector WhatsApp Web",
-  "version": "1.1.0",
+  "version": "1.8.0",
   "description": "Lee exclusivamente en memoria los turnos recientes del chat abierto en WhatsApp Web y los envía a FraseYa local (127.0.0.1:47821) para sugerir respuestas aprobadas sin envío automático.",
   "host_permissions": [
     "http://127.0.0.1:47821/*"

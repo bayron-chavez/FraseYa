@@ -64,7 +64,7 @@ def test_todas_las_secciones_se_abren_en_la_misma_ventana(app):
             return not any(isinstance(w,QDialog) and w.isVisible() for w in app.topLevelWidgets())
 
         v.abrir_ia()
-        assert v.paginas.currentWidget() is v.panel_ia and v.nav_ia.isChecked() and sin_dialogos_visibles()
+        assert v.paginas.currentWidget() is v.panel_asistente and v.nav_ia.isChecked() and sin_dialogos_visibles()
 
         v.abrir_empresa()
         assert v.paginas.currentWidget() is v.panel_empresa and sin_dialogos_visibles()

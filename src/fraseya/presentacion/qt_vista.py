@@ -16,6 +16,7 @@ from .qt_scroll import DesplazamientoSuave
 from .qt_ficha import BurbujaChat, FichaFrase, VALORES_EJEMPLO, tarjeta
 from .qt_moderacion import PanelModeracion
 from .qt_interacciones import PanelInteracciones
+from .qt_asistente import PanelAsistente
 from .qt_catalogo import PanelCatalogo
 from .qt_catalogo_admin import PanelCatalogoAdmin
 from .qt_transiciones import aparecer
@@ -185,7 +186,9 @@ class VentanaQt(QMainWindow):
 
         # Páginas integradas del programa completo
         self.panel_ia = None
+        self.panel_asistente = None
         self.panel_empresa = None
+        self.extension_conectada = None
         self.panel_ajustes = None
         self.panel_importar = None
         self.panel_categorias = None
@@ -222,7 +225,15 @@ class VentanaQt(QMainWindow):
                     parent=self, trabajos=self.trabajos,
                 )
                 self._ia = self.panel_ia
-                self._registrar_pagina('ia', self.panel_ia)
+                self._registrar_pagina('ia_manual', self.panel_ia)
+
+                self.panel_asistente = PanelAsistente(
+                    self.gestion, self.autenticacion.cliente, es_admin, trabajos=self.trabajos,
+                    al_alternar=lambda _activo: self.panel_ia.btn_vivo.click(),
+                    extension_conectada=lambda: self.extension_conectada() if self.extension_conectada else False,
+                    parent=self)
+                self.panel_ia.al_estado = self.panel_asistente.mostrar_estado
+                self._registrar_pagina('ia', self.panel_asistente)
 
             if es_admin and self.autenticacion is not None:
                 self.panel_empresa = PanelEmpresa(
@@ -1018,8 +1029,8 @@ class VentanaQt(QMainWindow):
         self._volver_de_variables()
 
     def _volver_de_variables(self):
-        if self._origen_variables == 'ia' and 'ia' in self._paginas:
-            self.mostrar_pagina('ia')
+        if self._origen_variables == 'ia' and 'ia_manual' in self._paginas:
+            self.mostrar_pagina('ia_manual', 'ia')
         else:
             self.mostrar_pagina('frases', 'favoritas' if self.favoritas else 'frases')
 
@@ -1049,6 +1060,7 @@ class VentanaQt(QMainWindow):
             return
         self.ocultar_aviso()
         self.mostrar_pagina('ia')
+        self.panel_asistente.activar()
 
     def abrir_empresa(self):
         if self.panel_empresa is None:

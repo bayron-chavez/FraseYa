@@ -122,6 +122,7 @@ class PanelIA(QWidget):
         self.trabajos = trabajos or Trabajos(self)
         self._trabajos_propios = trabajos is None
         self.ocupada = False
+        self.al_estado = None          # avisa a la pantalla principal del asistente
 
         raiz = QVBoxLayout(self)
         raiz.setContentsMargins(0, 0, 0, 0)
@@ -240,6 +241,8 @@ class PanelIA(QWidget):
     def _alternar_vivo(self, activo=False):
         estado = bool(activo)
         self.btn_vivo.setText('Pausar ventanas flotantes' if estado else 'Activar ventanas flotantes')
+        if self.al_estado is not None:
+            self.al_estado(estado)
         if self._al_toggle_vivo is not None:
             self._al_toggle_vivo(estado)
         else:
@@ -254,6 +257,8 @@ class PanelIA(QWidget):
         self.btn_vivo.setChecked(estado)
         self.btn_vivo.setText('Pausar ventanas flotantes' if estado else 'Activar ventanas flotantes')
         self.btn_vivo.blockSignals(False)
+        if self.al_estado is not None:
+            self.al_estado(estado)
         if texto_estado is not None:
             self.estado_vivo.setText(str(texto_estado))
 
@@ -434,7 +439,10 @@ class PanelEmpresa(QWidget):
         form = QVBoxLayout(contenido)
         form.setContentsMargins(0, 0, 14, 0)
         form.setSpacing(10)
+        self._extra = {}
         for k, maximo in CAMPOS.items():
+            if k == 'reglas':
+                continue              # se editan en Asistente IA
             fila_lbl = QHBoxLayout()
             et = QLabel(ETIQUETAS[k])
             et.setObjectName('section')
@@ -496,13 +504,14 @@ class PanelEmpresa(QWidget):
         self._cargado = True
         for k, e in self.campos.items():
             e.setPlainText(perfil.get(k, ''))
+        self._extra = {k: v for k, v in perfil.items() if k not in self.campos}
         self.boton.setEnabled(True)
         self.aviso.setText('')
 
     def guardar(self):
         if self.ocupada:
             return
-        perfil = {k: e.toPlainText() for k, e in self.campos.items()}
+        perfil = {**self._extra, **{k: e.toPlainText() for k, e in self.campos.items()}}
         self.ocupada = True
         self.boton.setEnabled(False)
         self.btn_recargar.setEnabled(False)

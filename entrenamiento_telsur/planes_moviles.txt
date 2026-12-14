@@ -1,0 +1,29 @@
+P: ¿Qué planes móviles tienen?
+R: Planes 5G con voz y datos: 70 GB $6.990, 200 GB $11.990 y 300 GB $14.990 al mes. Solo datos desde $4.990 y solo voz $4.000.
+
+P: ¿Cuánto cuesta el plan móvil de 70 GB?
+R: Multimedia 70 GB: $6.990 al mes. Incluye 5G, 70 GB, 1.000 minutos y 1.000 SMS.
+
+P: ¿Cuánto cuesta el plan móvil de 200 GB?
+R: Multimedia 200 GB: $11.990 al mes. Incluye 5G, 200 GB, 1.000 minutos y 1.000 SMS.
+
+P: ¿Cuánto cuesta el plan móvil de 300 GB?
+R: Multimedia 300 GB: $14.990 al mes. Incluye 5G, 300 GB, 1.000 minutos y 1.000 SMS.
+
+P: ¿Tienen planes móviles solo de datos?
+R: Sí, con 5G: 70 GB $4.990, 200 GB $9.990 y 300 GB $12.990 al mes.
+
+P: ¿Tienen un plan solo para llamar?
+R: Sí, Plan Móvil Voz: $4.000 al mes con 1.000 minutos y 1.000 SMS.
+
+P: Se me acabaron los datos, ¿puedo comprar más?
+R: Sí, Bolsa de Datos de 100 GB por 7 días a $4.290. Se contrata en el 600 800 4000 o marcando 103, y se carga a su próxima boleta.
+
+P: Se me acabaron los minutos, ¿puedo comprar más?
+R: Sí, Bolsa de 1.000 minutos por 7 días a $3.290. Se contrata en el 600 800 4000 o marcando 103, y se carga a su próxima boleta.
+
+P: ¿Puedo cambiarme a Telsur con mi mismo número?
+R: Sí, con portabilidad. Debe ser dueño del número, no tener deudas y no haber hecho otra portabilidad en los últimos 60 días.
+
+P: ¿El móvil sirve fuera de Chile?
+R: Hay bolsas de datos de roaming y eSIM. Para activarlas escriba al WhatsApp +56 9 6761 9001 o +56 63 227 7007.

@@ -97,16 +97,20 @@ def test_ia_integrada_en_ventana_guarda_y_protege_cierre(app):
         g = GestionFrases(repo)
         g.crear('Base', '!base', 'Texto', g.categorias_propias()[0]['id'])
         auth = Mock()
-        auth.cliente.solicitar.side_effect = [
+        respuestas_ia = iter([
             {'sugerencias': []},
             {'titulo': 'Soporte', 'categoria': 'General', 'contenido': 'Estimado/a {nombre}, ¿en qué podemos ayudarle?'},
-        ]
+        ])
+        # La sección también carga el entrenamiento: solo las llamadas a la IA consumen la lista.
+        auth.cliente.solicitar.side_effect = lambda metodo, ruta, *a, **k: (
+            next(respuestas_ia) if ruta.endswith('fraseya-ia')
+            else {'nombre': '', 'servicios': '', 'horarios': '', 'procedimientos': ''})
         sesion = Sesion('admin@example.test', 'administrador', 'token')
         v = VentanaQt(g, demostracion=False, autenticacion=auth, sesion=sesion)
         assert all(lbl.textFormat() == Qt.PlainText for lbl in v.findChildren(QtLabel))
 
         v.abrir_ia()
-        assert v.paginas.currentWidget() is v.panel_ia
+        assert v.paginas.currentWidget() is v.panel_asistente
         v.panel_ia.mensaje.setPlainText('Necesito ayuda urgente')
         v.panel_ia.sugerir()
         v.panel_ia.sugerir()

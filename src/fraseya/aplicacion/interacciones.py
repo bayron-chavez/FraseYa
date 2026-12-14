@@ -1,7 +1,7 @@
 """Registro de conversaciones de WhatsApp Web y su consulta por el administrador.
 
-Antes de salir del equipo se ocultan números largos (teléfonos, tarjetas) y claves. El registro nace
-desactivado y solo lo activa un administrador.
+Antes de salir del equipo se ocultan números largos (teléfonos, tarjetas) y claves. El registro está
+siempre activo (lo confirma el servidor) y quien usa la app ve un aviso permanente.
 """
 import hashlib
 import re
@@ -74,7 +74,7 @@ class CapturaInteracciones:
     def __init__(self, cliente, frases=lambda: []):
         self.cliente = cliente
         self._frases = frases
-        self._activo = False
+        self._activo = True          # se registra desde el arranque; el servidor tiene la última palabra
         self._pendientes = []
         self._vistas = set()
         self._lock = threading.Lock()

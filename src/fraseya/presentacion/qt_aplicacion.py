@@ -11,6 +11,7 @@ from fraseya.infraestructura import RepositorioSQLite
 from fraseya.infraestructura.lector_chat import LectorChat, PuenteWhatsAppWeb, VentanaChat
 from fraseya.aplicacion.interacciones import CapturaInteracciones
 from fraseya.infraestructura.sesion_guardada import SesionGuardada
+from .qt_bandeja import TarjetaBandeja
 from fraseya.infraestructura.supabase import cargar_cliente, AutenticacionSupabase, ErrorSupabase, RepositorioSupabase
 from fraseya.infraestructura.teclado_global import activar_ventana
 from fraseya.aplicacion.asistente_vivo import ServicioAsistenteVivo
@@ -37,6 +38,13 @@ def _texto_analizando(texto=''):
     if len(lineas) > 1:
         return f'Analizando {len(lineas)} mensajes…'
     return 'Analizando mensaje…'
+
+
+def _pendiente_del_cliente(origen):
+    """Todo lo que el cliente escribió después de la última respuesta (puede ser más de un mensaje)."""
+    if 'Cliente:' not in origen:
+        return ''
+    return origen.rsplit('Cliente:', 1)[-1].split('Agente:')[0].strip()[-300:]
 
 
 class _AsistenteVivoQt:
@@ -114,6 +122,7 @@ class _AsistenteVivoQt:
             al_ocultar=self.ocultar_flotante,
         )
         ventana.al_toggle_vivo = self.toggle_vivo
+        ventana.extension_conectada = self._panel_abierto
         ventana.al_probar_vivo = self.probar_vivo
         ventana.al_analizar_portapapeles = self.analizar_portapapeles
 
@@ -457,7 +466,7 @@ class _AsistenteVivoQt:
             if self._panel_abierto() and tipo in ('resultado', 'analizando', 'error'):
                 # Con el panel dentro de WhatsApp Web no se abre la ventana flotante.
                 if tipo == 'resultado':
-                    self._publicar_panel('opciones', tema=dato.tema, opciones=[
+                    self._publicar_panel('opciones', tema=dato.tema, pregunta=_pendiente_del_cliente(dato.mensaje_origen), opciones=[
                         {'tono': o.etiqueta.split('·', 1)[-1].strip(), 'texto': str(o.frase.get('contenido') or ''), 'fuente': o.motivo}
                         for o in dato.opciones])
                 elif tipo == 'error':
@@ -510,7 +519,7 @@ class _AsistenteVivoQt:
         self.controlador.detener()
 
 
-def _crear_bandeja(ventana, sincronizar):
+def _crear_bandeja(ventana, sincronizar, obtener_estado):
     tray = QSystemTrayIcon(QIcon(str(recurso('fraseya.ico'))), ventana)
     menu = QMenu(ventana)
 
@@ -530,7 +539,18 @@ def _crear_bandeja(ventana, sincronizar):
         a.triggered.connect(accion)
         menu.addAction(a)
     tray.setContextMenu(menu)
-    tray.activated.connect(lambda motivo: mostrar() if motivo == QSystemTrayIcon.DoubleClick else None)
+    tarjeta = TarjetaBandeja(obtener_estado, mostrar, sincronizar, ventana.close)
+    tray.tarjeta = tarjeta
+
+    def al_pulsar(motivo):
+        if motivo == QSystemTrayIcon.DoubleClick:
+            tarjeta.hide()
+            mostrar()
+        elif motivo == QSystemTrayIcon.Trigger:
+            tarjeta.mostrar_junto_al_reloj()
+
+    tray.activated.connect(al_pulsar)
+    tray.setToolTip('FraseYa')
     if QSystemTrayIcon.isSystemTrayAvailable():
         tray.show()
     return tray
@@ -626,11 +646,20 @@ def _ejecutar_sesion(app, auth, sesion, ruta_usuario, con_teclado, anfitrion):
 
         asistente_vivo = (
             _AsistenteVivoQt(ventana, auth.cliente, lambda: expansion,
-                             captura=None if es_admin else CapturaInteracciones(auth.cliente))
+                             captura=CapturaInteracciones(auth.cliente))
             if sesion.token != 'offline'
             else None
         )
-        tray = _crear_bandeja(ventana, sincronizar)
+        ultimo_estado = {'valor': 'offline' if sesion.token == 'offline' else 'pendiente'}
+
+        def estado_bandeja():
+            captura = asistente_vivo.captura if asistente_vivo is not None else None
+            return {'sincronizacion': resumen_corto(repo, ultimo_estado['valor']),
+                    'asistente': asistente_vivo.servicio.activo if asistente_vivo is not None else None,
+                    'conectado': asistente_vivo._panel_abierto() if asistente_vivo is not None else False,
+                    'registro': captura.activo if captura is not None else False}
+
+        tray = _crear_bandeja(ventana, sincronizar, estado_bandeja)
         timer = QTimer(ventana)
 
         def atender():
@@ -641,7 +670,9 @@ def _ejecutar_sesion(app, auth, sesion, ruta_usuario, con_teclado, anfitrion):
                     break
                 estado, texto = resumen_estado(repo, r, sin_conexion=sesion.token == 'offline')
                 ventana.sincronizacion.mostrar(estado, *resumen_corto(repo, estado), texto)
-                tray.setToolTip('FraseYa · ' + texto)
+                ultimo_estado['valor'] = estado
+                corto = resumen_corto(repo, estado)[0]
+                tray.setToolTip('FraseYa\n' + corto + (' · Registrando' if estado_bandeja()['registro'] else ''))
                 if r.estado == 'actualizada':
                     ventana.categorias()
                     ventana.refrescar()
@@ -660,7 +691,9 @@ def _ejecutar_sesion(app, auth, sesion, ruta_usuario, con_teclado, anfitrion):
             if detenido:
                 return
             detenido = True
+            anfitrion.al_ocultar = None
             timer.stop()
+            tray.tarjeta.hide()
             tray.hide()
             servicio.detener()
             if asistente_vivo is not None:
@@ -672,6 +705,10 @@ def _ejecutar_sesion(app, auth, sesion, ruta_usuario, con_teclado, anfitrion):
         bucle = QEventLoop()
         ventana.al_salir = detener
         anfitrion.mostrar(ventana)
+        if sesion.token != 'offline' and QSystemTrayIcon.isSystemTrayAvailable():
+            anfitrion.al_ocultar = lambda: tray.showMessage(
+                'FraseYa sigue activa',
+                'Sigue funcionando y registrando junto al reloj. Para cerrarla: clic derecho en el icono y «Salir».')
         if sesion.token != 'offline':
             servicio.iniciar()
         try:

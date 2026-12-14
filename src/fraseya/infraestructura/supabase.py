@@ -84,13 +84,24 @@ class ClienteSupabase:
                 return json.loads(datos) if datos else None
         except HTTPError as error:
             # No mostrar cuerpos HTTP: pueden contener datos de cuentas o tokens.
+            # Única excepción: el código corto de fallo que devuelve la función de IA.
+            motivo = ''
+            if ruta == '/functions/v1/fraseya-ia':
+                try:
+                    valor = json.loads(error.read(2000)).get('motivo', '')
+                    if isinstance(valor, str) and re.fullmatch(r'[A-Za-z0-9_]{1,40}', valor):
+                        motivo = valor
+                except (ValueError, OSError, AttributeError, TypeError):
+                    pass
             mensajes = {400: 'Solicitud rechazada; revisa tus datos o la versión del catálogo.',
                 401: 'Sesión vencida o credenciales incorrectas. Inicia sesión nuevamente.',
                 403: 'Tu cuenta no tiene permisos para esta operación.',
                 404: 'Falta instalar el esquema de FraseYa en Supabase.',
                 429: 'Demasiados intentos. Espera antes de volver a iniciar sesión.',
                 409: 'Otro administrador publicó primero. Prepara nuevamente la publicación.'}
-            raise ErrorSupabase(mensajes.get(error.code, f'Supabase no está disponible (HTTP {error.code}).'), error.code) from None
+            fallo = ErrorSupabase(mensajes.get(error.code, f'Supabase no está disponible (HTTP {error.code}).'), error.code)
+            fallo.motivo = motivo
+            raise fallo from None
         except (URLError, TimeoutError, OSError):
             raise ErrorSupabase('No se pudo conectar a Supabase. Se conserva el catálogo local.') from None
         except ErrorSupabase:

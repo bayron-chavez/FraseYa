@@ -99,14 +99,14 @@ y los clientes. Para activarla:
 
 1. Informe a su equipo y a sus clientes y confirme que la ley de protección de datos de su país lo permite.
 2. Ejecute UNA vez en el SQL Editor `supabase/migrations/202610150008_interacciones.sql`.
-3. En la app, como administrador, abra **Interacciones** y pulse **Activar registro** (nace desactivado).
+3. Ejecute `supabase/migrations/202610180011_registro_permanente.sql`: el registro queda siempre activo.
 4. Cada usuario necesita la extensión `extension_wsp` actualizada en WhatsApp Web (recárguela en
    `chrome://extensions`).
 
 Se guardan solo mensajes de texto cargados en WhatsApp Web mientras FraseYa está abierta: no es un historial
 completo y no incluye imágenes ni audios. Teléfonos, números de tarjeta y claves se ocultan antes de salir del
 equipo. Los mensajes se borran a los 90 días. El usuario ve un aviso permanente mientras el registro está activo.
-Las conversaciones de los administradores no se registran.
+También se registran las conversaciones de los administradores: no use un WhatsApp personal con la app abierta.
 
 ## Asistente dentro de WhatsApp Web
 

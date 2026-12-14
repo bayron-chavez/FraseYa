@@ -1,10 +1,11 @@
 """Perfil compartido de empresa: permisos comprobados también en Supabase."""
 CAMPOS = {'nombre': 200, 'servicios': 4000, 'horarios': 1000, 'procedimientos': 4000,
-          'precios': 4000, 'preguntas': 4000, 'politicas': 4000, 'prohibido': 2000}
+          'precios': 4000, 'preguntas': 12000, 'politicas': 4000, 'prohibido': 2000,
+          'reglas': 1500}
 BASICOS = ('nombre', 'servicios', 'horarios', 'procedimientos')
 ETIQUETAS = {'nombre': 'Nombre', 'servicios': 'Servicios', 'horarios': 'Horarios', 'procedimientos': 'Procedimientos',
              'precios': 'Precios', 'preguntas': 'Preguntas frecuentes', 'politicas': 'Políticas (envíos, cambios, garantías)',
-             'prohibido': 'Temas que la IA no debe responder'}
+             'prohibido': 'Temas que la IA no debe responder', 'reglas': 'Reglas de estilo'}
 
 
 def validar(perfil):

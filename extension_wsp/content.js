@@ -84,7 +84,7 @@
   function extraerTextoPlano(nodoMensaje) {
     // Selectores estables para el cuerpo textual de la burbuja.
     const bloques = nodoMensaje.querySelectorAll(
-      '[data-testid="msg-container"] span.selectable-text, .copyable-text span.selectable-text, span.selectable-text'
+      '[data-testid="msg-container"] span.selectable-text, .copyable-text span.selectable-text, span.selectable-text, [data-testid="selectable-text"]'
     );
     if (bloques.length > 0) {
       const partes = [];
@@ -99,6 +99,11 @@
       if (unido) return unido.slice(0, MAX_LARGO);
     }
 
+    for (const bloque of nodoMensaje.querySelectorAll(SELECTOR_TEXTO)) {
+      const txt = limpiarTexto(bloque.innerText || '');
+      if (txt && !/^\d{1,2}:\d{2}/.test(txt)) return txt.slice(0, MAX_LARGO);
+    }
+
     const contenedor = nodoMensaje.querySelector('.copyable-text');
     if (contenedor && contenedor.innerText) {
       return limpiarTexto(contenedor.innerText).slice(0, MAX_LARGO);
@@ -106,11 +111,46 @@
     return '';
   }
 
+  // WhatsApp cambia su página a menudo: se reconoce una burbuja por su clase o, si ya no existe,
+  // por el identificador del mensaje («true_…» es enviado, «false_…» es recibido).
+  const SELECTOR_BURBUJA = 'div.message-in, div.message-out, [data-id^="true_"], [data-id^="false_"]';
+
+  const SELECTOR_TEXTO = 'span.selectable-text, [data-testid="selectable-text"], span[dir="ltr"], span[dir="auto"]';
+
   function rolDeNodo(el) {
     if (!(el instanceof HTMLElement)) return null;
+    if (el.dataset.fraseyaRol) return el.dataset.fraseyaRol;
     if (el.matches('div.message-out')) return 'agente';
     if (el.matches('div.message-in') && !el.closest('div.message-out')) return 'cliente';
-    return null;
+    const id = el.getAttribute('data-id') || '';
+    // Si dentro ya hay una burbuja con clase, se usa esa y no su contenedor.
+    if (!/^(true|false)_/.test(id) || el.closest('div.message-in, div.message-out')
+        || el.querySelector('div.message-in, div.message-out')) return null;
+    return id.startsWith('true_') ? 'agente' : 'cliente';
+  }
+
+  // Burbujas del chat, en orden. Si WhatsApp no marca quién escribió, se decide por la posición:
+  // lo recibido está a la izquierda y lo enviado a la derecha.
+  function listarBurbujas(panel) {
+    const marcadas = Array.from(panel.querySelectorAll(SELECTOR_BURBUJA)).filter((e) => rolDeNodo(e));
+    if (marcadas.length) return marcadas;
+    let candidatas = panel.querySelectorAll('[data-pre-plain-text]');
+    if (!candidatas.length) candidatas = panel.querySelectorAll('[data-testid="msg-container"]');
+    if (!candidatas.length) candidatas = panel.querySelectorAll('[role="row"]');
+    const marco = panel.getBoundingClientRect();
+    const centro = marco.left + marco.width / 2;
+    const lista = [];
+    for (const nodo of candidatas) {
+      if (!nodo.dataset.fraseyaRol) {
+        const texto = nodo.querySelector(SELECTOR_TEXTO);
+        if (!texto) continue;
+        const caja = texto.getBoundingClientRect();
+        if (!caja.width) continue;
+        nodo.dataset.fraseyaRol = caja.left + caja.width / 2 > centro ? 'agente' : 'cliente';
+      }
+      lista.push(nodo);
+    }
+    return lista;
   }
 
   function claveDeMensaje(nodoMensaje, chat, texto, rol) {
@@ -128,7 +168,7 @@
       encontrados.push({ nodo: raiz, rol: rolRaiz });
       return encontrados;
     }
-    const hijos = raiz.querySelectorAll('div.message-in, div.message-out');
+    const hijos = raiz.querySelectorAll(SELECTOR_BURBUJA);
     for (const hijo of hijos) {
       const rol = rolDeNodo(hijo);
       if (rol) {
@@ -142,11 +182,13 @@
     const contenedorId = nodoMensaje.closest('[data-id]') || nodoMensaje.querySelector('[data-id]');
     const pre = nodoMensaje.querySelector('[data-pre-plain-text]');
     const hora = pre ? (pre.getAttribute('data-pre-plain-text') || '').match(/^\[([^\]]+)\]/) : null;
+    const reloj = (nodoMensaje.innerText || '').match(/\d{1,2}:\d{2}(?!.*\d{1,2}:\d{2})/s);
+    const id = contenedorId ? contenedorId.getAttribute('data-id') || '' : '';
     return {
       rol,
       texto: texto.slice(0, MAX_LARGO_REGISTRO),
-      id: contenedorId ? contenedorId.getAttribute('data-id') : '',
-      hora: hora ? hora[1] : '',
+      id: /^(true|false)_/.test(id) ? id : '',   // un contenedor de todo el chat no identifica un mensaje
+      hora: hora ? hora[1] : (reloj ? reloj[0] : ''),
     };
   }
 
@@ -221,10 +263,10 @@
 
   function encolarMensaje(nodoMensaje, rol) {
     if (nodosVistos.has(nodoMensaje)) return;
-    nodosVistos.add(nodoMensaje);
 
     const texto = extraerTextoPlano(nodoMensaje);
-    if (!texto) return;
+    if (!texto) return;          // WhatsApp puede rellenar el texto después: se revisa otra vez
+    nodosVistos.add(nodoMensaje);
 
     const chat = obtenerNombreChat();
     const clave = claveDeMensaje(nodoMensaje, chat, texto, rol);
@@ -245,7 +287,7 @@
   }
 
   function marcarHistorialExistente(panel) {
-    const burbujas = panel.querySelectorAll('div.message-in, div.message-out');
+    const burbujas = listarBurbujas(panel);
     if (burbujas.length === 0) return;
 
     const chat = obtenerNombreChat();
@@ -287,7 +329,7 @@
 
   function esRecienteAlFinal(panel, nodoMensaje) {
     // Evita disparar sugerencias al hacer scroll hacia arriba cargando historial antiguo.
-    const burbujas = panel.querySelectorAll('div.message-in, div.message-out');
+    const burbujas = listarBurbujas(panel);
     if (burbujas.length === 0) return true;
     const ventanaReciente = Math.max(0, burbujas.length - 5);
     for (let i = ventanaReciente; i < burbujas.length; i += 1) {
@@ -330,10 +372,72 @@
     observadorPanel.observe(panel, { childList: true, subtree: true });
   }
 
+  // El panel lateral pide releer lo visible (botón «Generar ahora»). Devuelve cuántos mensajes leyó.
+  window.__fraseyaReleer = () => {
+    const panel = localizarPanelMensajes();
+    if (!panel) return 0;
+    const turnos = [];
+    const registros = [];
+    for (const burbuja of listarBurbujas(panel)) {
+      const rol = rolDeNodo(burbuja);
+      const texto = rol ? extraerTextoPlano(burbuja) : '';
+      if (texto) {
+        turnos.push({ rol, texto });
+        registros.push(registroDe(burbuja, rol, texto));
+      }
+    }
+    enviarRegistro(obtenerNombreChat(), registros.slice(-30));   // la app descarta los repetidos
+    const recientes = compactarTurnos(turnos.slice(-MAX_TURNOS_HISTORIAL));
+    if (recientes.length) {
+      const ultimo = recientes[recientes.length - 1];
+      const chat = obtenerNombreChat();
+      enviarPayload({ texto: ultimo.texto.slice(-MAX_LARGO), chat, remitente: chat, rol: ultimo.rol, turnos: recientes });
+    }
+    return turnos.length;
+  };
+
+  // Red de seguridad: cada 1,5 s mira el último mensaje visible y, si cambió, envía la conversación
+  // igual que «Generar ahora». No depende de cómo WhatsApp agregue o identifique las burbujas.
+  let ultimaFirma = '';
+
+  function revisarUltimo() {
+    if (!panelActual || !panelActual.isConnected) return;
+    const burbujas = listarBurbujas(panelActual).filter((b) => extraerTextoPlano(b));
+    const ultima = burbujas[burbujas.length - 1];
+    if (!ultima) return;
+    // El texto completo de la burbuja incluye la hora: dos «Hola» distintos no se confunden.
+    const firma = `${obtenerNombreChat()}|${rolDeNodo(ultima)}|${(ultima.innerText || '').trim()}`;
+    if (firma === ultimaFirma) return;
+    ultimaFirma = firma;
+    window.__fraseyaReleer();
+  }
+
+  // Estructura de la página para poder corregir la lectura: solo cantidades y nombres técnicos,
+  // nunca el texto de los mensajes, nombres ni números.
+  window.__fraseyaDiagnostico = () => {
+    const main = document.querySelector('#main');
+    if (!main) return 'sin #main';
+    const contar = (sel) => main.querySelectorAll(sel).length;
+    const nombres = new Set();
+    main.querySelectorAll('[data-testid]').forEach((e) => nombres.add(e.getAttribute('data-testid').replace(/\d+/g, 'N').slice(0, 40)));
+    const fila = main.querySelector('[role="row"]');
+    const forma = (e, nivel) => (!e || nivel > 6) ? '' : e.tagName.toLowerCase()
+      + Array.from(e.attributes).map((a) => ` ${a.name}`).join('')
+      + (e.children.length ? ` [${Array.from(e.children).slice(0, 3).map((h) => forma(h, nivel + 1)).join(', ')}]` : '');
+    return JSON.stringify({
+      entrante: contar('div.message-in'), saliente: contar('div.message-out'), dataId: contar('[data-id]'),
+      prePlain: contar('[data-pre-plain-text]'), filas: contar('[role="row"]'), contenedor: contar('[data-testid="msg-container"]'),
+      seleccionable: contar('span.selectable-text'), testids: Array.from(nombres).slice(0, 60), forma: forma(fila, 0).slice(0, 1500),
+    });
+  };
+
+  // El panel lateral usa el mismo nombre de chat que se envía a la app.
+  window.__fraseyaNombreChat = () => obtenerNombreChat();
+
   function localizarPanelMensajes() {
     const main = document.querySelector('#main');
     if (!main) return null;
-    return main.querySelector('[role="application"]') || main;
+    return main;
   }
 
   function iniciar() {
@@ -348,6 +452,7 @@
 
     const raiz = document.body || document.documentElement;
     if (!raiz) return;
+    setInterval(() => { actualizarPanel(); revisarUltimo(); }, 1500);
     const observadorNavegacion = new MutationObserver(actualizarPanel);
     observadorNavegacion.observe(raiz, { childList: true, subtree: true });
   }

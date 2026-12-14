@@ -1,0 +1,107 @@
+P: ¿Qué planes de internet tienen?
+R: Internet fibra para el hogar: Fibra 600, Fibra 800, Fibra 940 y Fibra 940 con cámara. También hay opción Pro 2000 e Internet Pro con Wi-Fi 7. Precios promocionales desde $13.990 al mes.
+
+P: ¿Cuánto cuesta el plan de 600 Mbps?
+R: Fibra 600: $13.990 al mes por 12 meses, luego $23.990. Incluye router Wi-Fi 6 y permite conectar hasta 64 dispositivos.
+
+P: ¿Cuánto cuesta el plan de 800 Mbps?
+R: Fibra 800: $17.990 al mes por 12 meses, luego $25.990. Incluye router Wi-Fi 6.
+
+P: ¿Cuánto cuesta el plan de 940 Mbps?
+R: Fibra 940: $18.990 al mes por 12 meses, luego $29.990. Incluye router Wi-Fi 6.
+
+P: ¿Tienen un plan con cámara de seguridad?
+R: Sí, Fibra 940 + Cámara: $23.990 al mes en promoción, luego $32.990. La cámara EZVIZ (interior o exterior) se descuenta en 12 cuotas mientras mantenga el plan. Si cambia de plan o lo da de baja, pierde el descuento de las cuotas restantes.
+
+P: ¿Qué plan me recomienda?
+R: Para uso básico, Fibra 600. Si son varias personas en casa, juegan en línea o ven streaming, Fibra 800 o 940.
+
+P: ¿Qué velocidad voy a tener realmente?
+R: Las velocidades máximas se alcanzan solo conectado por cable. La velocidad mínima garantizada es de 60 Mbps.
+
+P: ¿Cómo mido mi velocidad de internet?
+R: Puede usar la aplicación VMG (vmgchile.cl) o el test en telsur.cl/test-velocidad.
+
+P: ¿Tienen Wi-Fi 7 o cobertura para casas grandes?
+R: Sí, Internet Pro con Wi-Fi 7 (eero): cubre hasta 190 m², hasta 120 dispositivos, 2 puertos de 2,5 Gbps y control parental. El valor lo confirma un ejecutivo.
+
+P: ¿Tienen dúo de internet y televisión?
+R: Sí, Fibra 600 + Gtd TV Nacional: $23.480 al mes por 12 meses, luego $30.980. Incluye Xiaomi TV Stick 4K, 88 canales y hasta 3 dispositivos a la vez.
+
+P: ¿Cuánto cuesta la televisión?
+R: Gtd TV parte desde $4.990. El detalle de cada plan está en telsur.cl/gtd-tv.
+
+P: ¿Puedo ver Gtd TV fuera de Chile?
+R: No, Gtd TV funciona solo dentro de Chile y depende de la compatibilidad de su dispositivo.
+
+P: ¿En cuántos equipos puedo ver Gtd TV?
+R: Puede habilitar hasta 5 dispositivos y ver en hasta 3 a la vez.
+
+P: ¿Cómo activo HBO Max?
+R: Si su plan lo incluye (Full Max), elija «Telsur» como proveedor e ingrese con sus datos de la Sucursal Virtual.
+
+P: ¿El teléfono fijo incluye llamadas ilimitadas?
+R: Sí, llamadas ilimitadas dentro de Chile a fijos, móviles y números 600. No incluye larga distancia internacional ni servicios 700.
+
+P: ¿Cómo contrato un plan?
+R: Elija el plan, indique su dirección y datos de contacto, verificamos factibilidad, agendamos la instalación y le enviamos un correo con los datos de activación.
+
+P: ¿Cuánto demora la instalación?
+R: Para internet hogar, hasta 48 horas hábiles desde que se confirma la solicitud, sujeto a factibilidad técnica y cupos en su comuna.
+
+P: ¿Cuánto cuesta la instalación?
+R: El valor de instalación depende del plan y la promoción vigente; se lo confirmamos antes de contratar.
+
+P: ¿Los precios incluyen IVA? ¿Pueden subir?
+R: Los precios incluyen IVA, son para uso residencial y pueden reajustarse según el IPC.
+
+P: ¿Tienen cobertura en mi casa?
+R: Necesitamos verificar su dirección exacta. Puede revisarlo en telsur.cl/cobertura o enviarnos su dirección y comuna.
+
+P: ¿En qué regiones están?
+R: O'Higgins, Maule, Ñuble, Biobío, La Araucanía, Los Ríos, Los Lagos y Aysén. La instalación depende de la factibilidad en su dirección.
+
+P: ¿Cómo puedo pagar mi cuenta?
+R: En el portal pagos.telsur.cl/pagos-telsur (con su RUT), Servipag, Sencillito, CajaVecina, Servifácil o Unired. También con pago automático PAC o PAT.
+
+P: ¿Puedo pagar con tarjeta en Servipag o CajaVecina?
+R: No, Servipag y CajaVecina no aceptan tarjetas de débito ni crédito. Lleve su número de cliente, que aparece en la boleta.
+
+P: ¿Cómo activo el pago automático?
+R: Solicítelo en su banco: PAC desde su cuenta corriente o PAT con tarjeta de crédito.
+
+P: ¿Puedo pagar en la oficina?
+R: Sí, con tarjetas bancarias. Solo la oficina de Valdivia recibe efectivo.
+
+P: ¿Me van a pedir mis claves del banco?
+R: No. Telsur nunca le pedirá contraseñas ni claves bancarias. No las envíe por chat.
+
+P: ¿Cómo veo mi boleta o mi cuenta?
+R: En la Sucursal Virtual: sucursalvirtual.telsur.cl. Si no tiene acceso, puede solicitarlo en el mismo sitio.
+
+P: ¿Puedo recibir la boleta por correo?
+R: Sí, solicite la boleta electrónica en la Sucursal Virtual.
+
+P: Mi internet está lento, ¿qué hago?
+R: Pruebe conectado por cable y reinicie el router. ¿Le pasa en todos los dispositivos o solo en uno? Si continúa, podemos ingresar un reclamo técnico.
+
+P: No tengo internet, ¿qué hago?
+R: Revise que el router y la ONT estén encendidos y con los cables firmes, y reinícielos. Si sigue igual, ingrese un reclamo técnico en la Sucursal Virtual o llame al 105.
+
+P: ¿Cómo ingreso un reclamo técnico?
+R: En la Sucursal Virtual cree un ticket «Reclamo técnico», o llame al 105 desde su línea Telsur, o al 600 800 4000.
+
+P: Quiero cambiar la configuración de mi equipo.
+R: En la Sucursal Virtual cree un ticket «Requerimientos técnicos».
+
+P: ¿Cuál es el teléfono de atención y su horario?
+R: Call center 600 800 4000 y reclamos 105, ambos las 24 horas. WhatsApp de venta y soporte: +56 9 6761 7901.
+
+P: ¿Cuál es el horario de las oficinas?
+R: Talca, Chillán, Concepción, Villarrica, Temuco, Valdivia, Osorno, Puerto Varas y Puerto Montt: lunes a viernes de 9:00 a 13:00. Castro, Ancud, Quellón, Coyhaique y Puerto Aysén: lunes a viernes de 9:00 a 14:00 y de 15:30 a 18:00, sábado de 10:30 a 12:00.
+
+P: ¿Dónde está la casa matriz?
+R: San Carlos 107, Valdivia.
+
+P: Quiero cambiar el titular del servicio.
+R: Los requisitos del cambio de titularidad están en telsur.cl/titularidad.

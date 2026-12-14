@@ -1,6 +1,6 @@
 """Ventana única de FraseYa: el acceso y la aplicación son páginas de la misma ventana."""
 from PySide6.QtCore import Qt, QEventLoop, QEvent
-from PySide6.QtGui import QIcon
+from PySide6.QtGui import QGuiApplication, QIcon
 from PySide6.QtWidgets import QDialog, QStackedWidget, QWidget
 
 from .identidad import recurso
@@ -13,6 +13,8 @@ class VentanaUnica(QStackedWidget):
         super().__init__()
         self.setWindowTitle('FraseYa')
         self.setWindowIcon(QIcon(str(recurso('fraseya.ico'))))
+        # Con sesión iniciada, cerrar la ventana la deja junto al reloj (ver «al_ocultar»).
+        self.al_ocultar = None
         # Barra de título integrada: los botones de ventana flotan sobre el contenido.
         self.controles = ControlesVentana(self)
         self.controles.colocar()
@@ -71,6 +73,12 @@ class VentanaUnica(QStackedWidget):
                 event.ignore()
                 return
             pagina.reject()
+        elif self.al_ocultar is not None and not QGuiApplication.instance().isSavingSession():
+            # Sigue en marcha; para cerrarla del todo: icono junto al reloj, «Salir».
+            event.ignore()
+            self.hide()
+            self.al_ocultar()
+            return
         elif pagina is not None and not pagina.close():
             event.ignore()
             return

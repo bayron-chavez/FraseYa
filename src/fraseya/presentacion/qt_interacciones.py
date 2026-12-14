@@ -127,23 +127,8 @@ class PanelInteracciones(QWidget):
         self.estado_registro = QLabel('')
         self.estado_registro.setObjectName('muted')
         cab.addWidget(self.estado_registro, 0, Qt.AlignBottom)
-        self.btn_registro = boton('Activar registro', self._pedir_cambio, True)
-        cab.addWidget(self.btn_registro, 0, Qt.AlignBottom)
         cab.addWidget(boton('Actualizar', self.recargar, estilo='ghost'), 0, Qt.AlignBottom)
         raiz.addLayout(cab)
-
-        self.confirmacion = QFrame()
-        self.confirmacion.setObjectName('inline_confirm')
-        cl = QHBoxLayout(self.confirmacion)
-        cl.setContentsMargins(14, 10, 14, 10)
-        self.txt_confirmacion = QLabel('')
-        self.txt_confirmacion.setWordWrap(True)
-        cl.addWidget(self.txt_confirmacion, 1)
-        self.btn_confirmar = boton('Confirmar', self._cambiar_registro, True)
-        cl.addWidget(self.btn_confirmar)
-        cl.addWidget(boton('Cancelar', self.confirmacion.hide, estilo='ghost'))
-        self.confirmacion.hide()
-        raiz.addWidget(self.confirmacion)
 
         cuerpo = QHBoxLayout()
         cuerpo.setSpacing(14)
@@ -245,28 +230,8 @@ class PanelInteracciones(QWidget):
         self._elegir(elegida)
 
     def _pintar_estado(self):
-        self.estado_registro.setText(f'Registro activo · se borra a los {self._dias} días' if self._activo else 'Registro desactivado')
-        self.btn_registro.setText('Desactivar registro' if self._activo else 'Activar registro')
-
-    def _pedir_cambio(self):
-        if self._activo:
-            self.txt_confirmacion.setText('¿Desactivar el registro? No se guardarán mensajes nuevos; los ya guardados se conservan hasta que venza su plazo.')
-        else:
-            self.txt_confirmacion.setText(
-                f'Se guardarán en el servidor los mensajes de WhatsApp Web de su equipo y de sus clientes durante {self._dias} días. '
-                'Antes de activarlo, informe a ambos y compruebe que la ley de protección de datos de su país lo permite.')
-        self.confirmacion.show()
-
-    def _cambiar_registro(self):
-        nuevo = not self._activo
-        self.confirmacion.hide()
-        self.trabajos.ejecutar(lambda: self.consulta.configurar(nuevo, self._dias), self._configurado)
-
-    def _configurado(self, _resultado, error):
-        if error is not None:
-            self._aviso.setText(str(error))
-            return
-        self.recargar()
+        self.estado_registro.setText(f'Registro siempre activo · los mensajes se borran a los {self._dias} días' if self._activo
+                                     else 'Falta aplicar la migración 011 para que el registro quede activo')
 
     # ── lista y chat ─────────────────────────────────────────
     def _visibles(self):

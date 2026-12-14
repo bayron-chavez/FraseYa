@@ -40,3 +40,6 @@ venv/
 .agents/
 graphify-out/
 node_modules/
+
+# Archivos locales del CLI de Supabase
+supabase/.temp/

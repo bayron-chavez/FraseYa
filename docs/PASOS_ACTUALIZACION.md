@@ -8,6 +8,8 @@
    - `202610140007_moderacion_motivo.sql`
    - `202610150008_interacciones.sql` (antes de activar el registro, lea «Interacciones» en `SUPABASE.md`)
    - `202610160009_conocimiento_ia.sql`
+   - `202610170010_reglas_ia.sql` (reglas de estilo del asistente)
+   - `202610180011_registro_permanente.sql` (el registro de interacciones queda siempre activo)
 2. En **Edge Functions → Secrets** debe existir `GEMINI_API_KEY`. Nunca la suba al repositorio.
 3. Despliegue la función de IA (cambie `TU_PROJECT_REF`):
 

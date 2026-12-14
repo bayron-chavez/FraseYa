@@ -41,6 +41,7 @@ def test_la_captura_no_guarda_nada_desactivada_y_no_repite_mensajes():
     cliente = Mock()
     cliente.solicitar.return_value = {'activo': False}
     captura = CapturaInteracciones(cliente)
+    assert captura.activo                                   # registra desde el arranque
     captura.consultar_estado()
     assert captura.recibir('Carlos', [{'rol': 'cliente', 'texto': 'Hola', 'id': '1'}]) == 0 and not captura.hay_pendientes()
 
@@ -69,7 +70,7 @@ def test_el_puente_recibe_el_registro_solo_desde_whatsapp_web():
     assert recibido[0][0] == 'Carlos' and [m['rol'] for m in recibido[0][1]] == ['agente']
 
 
-def test_el_administrador_ve_la_lista_y_el_chat_y_activar_pide_confirmacion():
+def test_el_administrador_ve_la_lista_y_el_chat():
     app = QApplication.instance() or QApplication([])
     estado = {'activo': False, 'dias': 90}
     cliente = Mock()
@@ -104,13 +105,5 @@ def test_el_administrador_ve_la_lista_y_el_chat_y_activar_pide_confirmacion():
         assert [m['rol'] for m in panel._mensajes] == ['cliente', 'agente']
         etiquetas = panel._chat.widget().findChildren(type(panel.titulo_chat))
         assert any(e.text() == '<b>Hola</b>' and e.textFormat() == Qt.PlainText for e in etiquetas)
-        panel.btn_registro.click()
-        assert panel.confirmacion.isVisibleTo(panel) and estado['activo'] is False and 'informe' in panel.txt_confirmacion.text()
-        panel.btn_confirmar.click()
-        for _ in range(100):
-            QApplication.processEvents()
-            if estado['activo']:
-                break
-            QTest.qWait(30)
-        assert estado['activo'] is True
+        assert not hasattr(panel, 'btn_registro')          # no se puede apagar desde la app
         v.close()

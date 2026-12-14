@@ -88,7 +88,7 @@ class PuenteWhatsAppWeb:
 
     @property
     def panel_conectado(self) -> bool:
-        return self._panel_visto > 0 and time.monotonic() - self._panel_visto < 6
+        return self._panel_visto > 0 and time.monotonic() - self._panel_visto < 90
 
     def _crear_manejador(self):
         puente = self

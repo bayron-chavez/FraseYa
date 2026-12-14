@@ -4,6 +4,7 @@ Todo el procesamiento ocurre dentro del filtro del hook de forma sincrónica ant
 de que la tecla llegue a la aplicación. Las teclas inyectadas se ignoran.
 """
 import ctypes
+import re
 import threading
 import time
 
@@ -22,6 +23,10 @@ _VK_LWIN, _VK_RWIN = 0x5B, 0x5C
 _MODIFICADORES = {_VK_SHIFT, 0xA0, 0xA1, _VK_CONTROL, 0xA2, 0xA3, _VK_MENU, 0xA4, 0xA5,
                   _VK_CAPITAL, _VK_LWIN, _VK_RWIN}
 _NO_CAMBIAR_ESTADO = 0x4   # ToUnicodeEx: no altera el estado de las teclas muertas
+# Ctrl+1, 2 y 3 (fila de números o teclado numérico) para las tres primeras favoritas.
+_VK_FAVORITAS = {0x31: 0, 0x32: 1, 0x33: 2, 0x61: 0, 0x62: 1, 0x63: 2}
+# Título de la pestaña o de la aplicación: «WhatsApp», «(3) WhatsApp - Google Chrome»…
+_TITULO_WHATSAPP = re.compile(r'^(\(\d+\+?\)\s*)?WhatsApp\b', re.IGNORECASE)
 
 _user32 = user32
 
@@ -59,6 +64,7 @@ class TecladoGlobal:
         self._vk_confirmacion = TECLAS_CONFIRMACION[tecla_confirmacion]
         self._atajo = interpretar_atajo(atajo) if atajo else None
         self.al_atajo = al_atajo
+        self.al_favorita = None   # al_favorita(posicion) -> True si hay una frase para insertar
         self.pausado = False
         self._soltar = set()
         self._teclado = None
@@ -144,6 +150,9 @@ class TecladoGlobal:
                 self._teclado.suppress_event()
             if self.pausado:
                 return False
+            if vk in _VK_FAVORITAS and self._es_atajo_de_favorita(_VK_FAVORITAS[vk]):
+                self._soltar.add(vk)
+                self._teclado.suppress_event()
             if vk == self._vk_confirmacion:
                 if self.motor.confirmar():
                     self._soltar.add(vk)
@@ -162,6 +171,20 @@ class TecladoGlobal:
         if u.GetAsyncKeyState(_VK_LWIN) & 0x8000 or u.GetAsyncKeyState(_VK_RWIN) & 0x8000:
             activos.add('win')
         return frozenset(activos)
+
+    def _es_atajo_de_favorita(self, posicion):
+        """Solo en WhatsApp: en otros programas Ctrl+número conserva su función."""
+        if self.al_favorita is None or self._modificadores() != {'ctrl'}:
+            return False
+        if not _TITULO_WHATSAPP.match(self._titulo_activo()):
+            return False
+        self.motor.reiniciar()
+        return bool(self.al_favorita(posicion))
+
+    def _titulo_activo(self):
+        titulo = ctypes.create_unicode_buffer(256)
+        self._u.GetWindowTextW(self._u.GetForegroundWindow(), titulo, len(titulo))
+        return titulo.value
 
     def _disparar_atajo(self):
         self.motor.reiniciar()

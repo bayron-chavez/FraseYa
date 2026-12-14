@@ -37,16 +37,35 @@ class GestionFrases:
     @staticmethod
     def _clave_favorita(frase):
         # Las sincronizaciones reemplazan IDs; origen y abreviatura son estables.
-        return json.dumps([frase['origen'], frase['abreviatura'].lower()], ensure_ascii=False)
+        return json.dumps([frase['origen'], frase['abreviatura'].lower().lstrip('!')], ensure_ascii=False)
+
+    @staticmethod
+    def _sin_signo(clave):
+        # Las favoritas guardadas cuando las abreviaturas llevaban «!» siguen valiendo.
+        origen, abreviatura = json.loads(clave)
+        return json.dumps([origen, abreviatura.lstrip('!')], ensure_ascii=False)
 
     def favoritas(self):
-        return set(json.loads(self.repo.leer_configuracion('frases_favoritas', '[]')))
+        return {self._sin_signo(c) for c in json.loads(self.repo.leer_configuracion('frases_favoritas', '[]'))}
 
     def es_favorita(self, frase):
         return self._clave_favorita(frase) in self.favoritas()
 
     def _guardar_favoritas(self, favoritas):
         self.repo.guardar_configuracion('frases_favoritas', json.dumps(sorted(favoritas), ensure_ascii=False))
+
+    def _orden_favoritas(self):
+        return [self._sin_signo(c) for c in json.loads(self.repo.leer_configuracion('favoritas_orden', '[]'))]
+
+    def listar_favoritas(self):
+        """Favoritas en el orden elegido por la persona; las nuevas quedan al final."""
+        orden = {clave: i for i, clave in enumerate(self._orden_favoritas())}
+        return sorted((f for f in self.listar() if f['favorita']),
+                      key=lambda f: orden.get(self._clave_favorita(f), len(orden)))
+
+    def ordenar_favoritas(self, frases):
+        self.repo.guardar_configuracion('favoritas_orden', json.dumps(
+            [self._clave_favorita(f) for f in frases], ensure_ascii=False))
 
     def alternar_favorita(self, ident):
         frase = self.repo.obtener_frase(ident)
@@ -244,8 +263,11 @@ class GestionFrases:
         clave = self._clave_favorita(anterior)
         if clave in favoritas:
             favoritas.remove(clave)
-            favoritas.add(self._clave_favorita(self.repo.obtener_frase(ident)))
+            nueva = self._clave_favorita(self.repo.obtener_frase(ident))
+            favoritas.add(nueva)
             self._guardar_favoritas(favoritas)
+            self.repo.guardar_configuracion('favoritas_orden', json.dumps(
+                [nueva if c == clave else c for c in self._orden_favoritas()], ensure_ascii=False))
 
     def duplicar(self, ident, abreviatura=None):
         """Copia propia y editable de cualquier frase, con una abreviatura nueva."""

@@ -67,7 +67,7 @@ class FilaCambio(QFrame):
         fila.addWidget(_punto(_TIPOS[cambio.tipo][1]))
         columna = QVBoxLayout()
         columna.setSpacing(0)
-        columna.addWidget(_texto(cambio.titulo, 'font-size:13px; font-weight:700; color:#0f172a;'))
+        columna.addWidget(_texto(cambio.titulo, 'font-size:12px; font-weight:700; color:#0f172a;'))
         columna.addWidget(_texto(f'{cambio.abreviatura} · {cambio.categoria}', 'font-size:11px; color:#64748b;'))
         fila.addLayout(columna, 1)
 
@@ -231,10 +231,10 @@ class PanelCatalogo(QWidget):
         self._tipo_cambio = _insignia('', 'neutro')
         cab.addWidget(self._tipo_cambio)
         cab.addStretch()
-        self._abreviatura = _texto('', 'font-size:12px; font-family:Consolas; color:#334155; background:#eef2f7; border-radius:6px; padding:1px 8px;')
+        self._abreviatura = _texto('', 'font-size:11px; color:#334155; background:#eef2f7; border-radius:6px; padding:1px 8px;')
         cab.addWidget(self._abreviatura)
         cl.addLayout(cab)
-        self._meta = _texto('', 'font-size:12px; color:#64748b;')
+        self._meta = _texto('', 'font-size:11px; color:#64748b;')
         self._meta.setWordWrap(True)
         cl.addWidget(self._meta)
         columnas = QHBoxLayout()
@@ -255,8 +255,8 @@ class PanelCatalogo(QWidget):
         bh.setContentsMargins(16, 10, 16, 10)
         resumen = QVBoxLayout()
         resumen.setSpacing(1)
-        self.resumen_version = _texto('Preparando vista previa…', 'font-size:13px; font-weight:700; color:#0f172a;')
-        self.resumen_detalle = _texto('', 'font-size:12px; color:#64748b;')
+        self.resumen_version = _texto('Preparando vista previa…', 'font-size:12px; font-weight:700; color:#0f172a;')
+        self.resumen_detalle = _texto('', 'font-size:11px; color:#64748b;')
         resumen.addWidget(self.resumen_version)
         resumen.addWidget(self.resumen_detalle)
         bh.addLayout(resumen, 1)
@@ -277,7 +277,7 @@ class PanelCatalogo(QWidget):
         marco.setObjectName('col_cambio')
         ml = QVBoxLayout(marco)
         ml.setContentsMargins(14, 12, 14, 12)
-        texto = TextoResaltado('font-size:14px; color:#1e293b;')
+        texto = TextoResaltado('font-size:13px; color:#1e293b;')
         ml.addWidget(texto)
         caja.addWidget(rotulo)
         caja.addWidget(marco)
@@ -295,11 +295,11 @@ class PanelCatalogo(QWidget):
         ml.setSpacing(10)
         self.titulo_confirmacion = _texto('Todo listo para publicar', 'font-size:20px; font-weight:800; color:#0f172a;')
         ml.addWidget(self.titulo_confirmacion)
-        self.texto_confirmacion = _texto('', 'font-size:14px; color:#334155;')
+        self.texto_confirmacion = _texto('', 'font-size:13px; color:#334155;')
         self.texto_confirmacion.setWordWrap(True)
         ml.addWidget(self.texto_confirmacion)
         self.advertencia_confirmacion = _texto('Al publicar, el catálogo compartido cambia para todo su equipo en la próxima sincronización.',
-                                               'font-size:13px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:10px 14px;')
+                                               'font-size:12px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:10px 14px;')
         self.advertencia_confirmacion.setWordWrap(True)
         ml.addWidget(self.advertencia_confirmacion)
         ml.addWidget(_texto('QUÉ CAMBIA', 'font-size:11px; font-weight:700; color:#64748b; letter-spacing:1px;'))
@@ -332,7 +332,7 @@ class PanelCatalogo(QWidget):
         self.titulo_publicado = _texto('', 'font-size:22px; font-weight:800; color:#15803d;')
         self.titulo_publicado.setAlignment(Qt.AlignCenter)
         ml.addWidget(self.titulo_publicado)
-        self.texto_publicado = _texto('', 'font-size:14px; color:#334155;')
+        self.texto_publicado = _texto('', 'font-size:13px; color:#334155;')
         self.texto_publicado.setAlignment(Qt.AlignCenter)
         self.texto_publicado.setWordWrap(True)
         ml.addWidget(self.texto_publicado)
@@ -354,9 +354,9 @@ class PanelCatalogo(QWidget):
             activo, hecho = i == indice, i < indice
             circulo.setStyleSheet(
                 f'background:{"#0a1f5c" if activo else "#16a34a" if hecho else "#e2e8f0"};'
-                f' color:{"white" if activo or hecho else "#64748b"}; border-radius:13px; font-weight:800; font-size:12px;')
+                f' color:{"white" if activo or hecho else "#64748b"}; border-radius:13px; font-weight:800; font-size:11px;')
             etiqueta.setStyleSheet(
-                f'background:transparent; border:0; font-size:13px; font-weight:{"800" if activo else "600"};'
+                f'background:transparent; border:0; font-size:12px; font-weight:{"800" if activo else "600"};'
                 f' color:{"#0f172a" if activo else "#64748b"};')
 
     def _continuar(self):
@@ -378,8 +378,8 @@ class PanelCatalogo(QWidget):
             fila.setContentsMargins(0, 6, 0, 6)
             fila.setSpacing(10)
             fila.addWidget(_punto(color))
-            fila.addWidget(_texto(c.titulo, 'font-size:13px; font-weight:700; color:#0f172a;'))
-            fila.addWidget(_texto(c.abreviatura, 'font-size:11px; font-family:Consolas; color:#334155;'))
+            fila.addWidget(_texto(c.titulo, 'font-size:12px; font-weight:700; color:#0f172a;'))
+            fila.addWidget(_texto(c.abreviatura, 'font-size:11px; color:#334155;'))
             fila.addStretch()
             fila.addWidget(_insignia(etiqueta, tono))
             capa.addLayout(fila)

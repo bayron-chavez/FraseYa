@@ -3,13 +3,13 @@ import queue
 import time
 from threading import Event, Thread
 from PySide6.QtCore import QTimer, Qt
-from PySide6.QtWidgets import QApplication, QDialog, QVBoxLayout, QLineEdit, QListWidget, QListWidgetItem
-from fraseya.aplicacion.buscador import buscar as buscar_frases
+from PySide6.QtWidgets import QApplication
 from fraseya.aplicacion.configuracion import Configuracion
 from fraseya.aplicacion.motor_expansion import MotorExpansion
 from fraseya.infraestructura.escritor_texto import EscritorTexto
 from fraseya.infraestructura.lector_chat import LectorChat
 from fraseya.infraestructura.teclado_global import TecladoGlobal, ventana_activa, activar_ventana, forzar_primer_plano
+from .qt_buscador import DialogoBuscador
 from .qt_dialogos import completar_variables
 from .qt_temas import estilo_actual
 
@@ -79,6 +79,7 @@ class ExpansionQt:
         self.recargar()
         self.teclado = TecladoGlobal(self.motor, ajustes.tecla_confirmacion, ajustes.atajo_buscador)
         self.teclado.al_atajo = self.atajo
+        self.teclado.al_favorita = self.insertar_favorita
         self.timer = QTimer(ventana)
         self.timer.timeout.connect(self.actualizar_pausa)
         self.timer.start(30)
@@ -100,6 +101,24 @@ class ExpansionQt:
     def recargar(self):
         self.catalogo[:] = self.ventana.gestion.utilizables()
         self.motor.actualizar_frases(self.catalogo)
+        # Copia en memoria para el hilo del teclado, en el mismo orden que la pantalla Favoritas.
+        orden = {f['abreviatura']: i for i, f in enumerate(self.ventana.gestion.listar_favoritas())}
+        self.favoritas = sorted((f['abreviatura'] for f in self.catalogo if f['abreviatura'] in orden), key=orden.get)
+        contenidos = {f['abreviatura']: f['contenido'] for f in self.catalogo}
+        self.favoritas = [contenidos[a] for a in self.favoritas]
+
+    def insertar_favorita(self, posicion):
+        """Ctrl+número en WhatsApp. Se llama desde el hilo del teclado: responde sin bloquear."""
+        if not 0 <= posicion < len(self.favoritas):
+            return False
+        contenido, destino = self.favoritas[posicion], ventana_activa()
+
+        def _escribir():
+            time.sleep(0.25)        # da tiempo a soltar Ctrl antes de pegar
+            self.motor.insertar(contenido, destino)
+
+        Thread(target=_escribir, daemon=True, name='fraseya-favorita').start()
+        return True
 
     def aplicar(self, a):
         self.escritor.velocidad_ms = a.velocidad_ms
@@ -171,50 +190,22 @@ class ExpansionQt:
     def buscador(self, origen):
         self.pausado = True
         self.actualizar_pausa()
-        d = QDialog(None)
+        d = DialogoBuscador(self.catalogo, self.ventana.gestion.listar_favoritas())
         d.setWindowFlags(d.windowFlags() | Qt.WindowStaysOnTopHint)
         d.setStyleSheet(estilo_actual())
-        d.setWindowTitle('Buscar e insertar frase')
-        d.resize(600, 420)
-        layout = QVBoxLayout(d)
-        buscar = QLineEdit()
-        buscar.setPlaceholderText('Buscar frase…')
-        layout.addWidget(buscar)
-        lista = QListWidget()
-        layout.addWidget(lista)
-        seleccion = []
-
-        def filtrar():
-            lista.clear()
-            for f in buscar_frases(self.catalogo, buscar.text()):
-                prefijo = '[★] ' if f.get('favorita') else ''
-                cat = f.get('categoria') or 'General'
-                item = QListWidgetItem(f"{prefijo}{f['titulo']} · {f['abreviatura']} · {cat}")
-                item.setData(Qt.UserRole, f)
-                lista.addItem(item)
-            if lista.count():
-                lista.setCurrentRow(0)
-
-        def aceptar(*_):
-            if lista.currentItem():
-                seleccion.append(lista.currentItem().data(Qt.UserRole))
-                d.accept()
-
-        lista.itemDoubleClicked.connect(aceptar)
-        buscar.returnPressed.connect(aceptar)
-        buscar.textChanged.connect(filtrar)
-        filtrar()
         d.show()
         try:
             forzar_primer_plano(int(d.winId()))
         except OSError:
             pass
-        buscar.setFocus()
+        d.campo.setFocus()
         d.exec()
         self.pausado = False
         self.actualizar_pausa()
-        if seleccion:
-            Thread(target=lambda: (activar_ventana(origen), time.sleep(0.18), self.motor.insertar(seleccion[0]['contenido'], origen)), daemon=True).start()
+        frase = d.elegida
+        d.deleteLater()
+        if frase:
+            Thread(target=lambda: (activar_ventana(origen), time.sleep(0.18), self.motor.insertar(frase['contenido'], origen)), daemon=True).start()
         else:
             activar_ventana(origen)
 

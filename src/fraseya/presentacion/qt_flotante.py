@@ -438,8 +438,8 @@ class BarraFlotanteIA(_VentanaFlotanteBase):
 
         self.setStyleSheet(f'''
             QWidget {{
-                font-family: 'Segoe UI';
-                font-size: 12px;
+                font-family: 'Verdana';
+                font-size: 11px;
                 background: transparent;
             }}
             QFrame#barra_marco {{
@@ -454,7 +454,7 @@ class BarraFlotanteIA(_VentanaFlotanteBase):
             }}
             QLabel#barra_titulo {{
                 color: {p['barra_texto']};
-                font-size: 13px;
+                font-size: 12px;
                 font-weight: 700;
                 background: transparent;
             }}
@@ -1058,8 +1058,8 @@ class TarjetaSugerenciaFlotante(_VentanaFlotanteBase):
         p = PALETA_FLOTANTE[self.tema]
         self.setStyleSheet(f'''
             QWidget {{
-                font-family: 'Segoe UI';
-                font-size: 12px;
+                font-family: 'Verdana';
+                font-size: 11px;
                 background: transparent;
             }}
             QFrame#tarjeta_marco {{
@@ -1075,7 +1075,7 @@ class TarjetaSugerenciaFlotante(_VentanaFlotanteBase):
             }}
             QLabel#tarjeta_etiqueta {{
                 color: #ffffff;
-                font-size: 12px;
+                font-size: 11px;
                 font-weight: 700;
                 background: transparent;
             }}
@@ -1100,7 +1100,7 @@ class TarjetaSugerenciaFlotante(_VentanaFlotanteBase):
             }}
             QLabel#tarjeta_contenido {{
                 color: {p['tarjeta_texto']};
-                font-size: 13px;
+                font-size: 12px;
                 background: transparent;
             }}
             QLabel#muted {{
@@ -1114,7 +1114,7 @@ class TarjetaSugerenciaFlotante(_VentanaFlotanteBase):
                 border: 0;
                 border-radius: 7px;
                 padding: 6px 14px;
-                font-size: 12px;
+                font-size: 11px;
                 font-weight: 600;
             }}
             QPushButton#btn_usar:hover {{
@@ -1129,7 +1129,7 @@ class TarjetaSugerenciaFlotante(_VentanaFlotanteBase):
                 border: 1px solid {p['btn_sec_borde']};
                 border-radius: 7px;
                 padding: 6px 13px;
-                font-size: 12px;
+                font-size: 11px;
                 font-weight: 600;
             }}
             QPushButton#btn_editar:hover {{
@@ -1166,14 +1166,14 @@ class TarjetaSugerenciaFlotante(_VentanaFlotanteBase):
                 border: 1px solid {p['editor_borde']};
                 border-radius: 7px;
                 padding: 6px 8px;
-                font-size: 12px;
+                font-size: 11px;
             }}
             QTextEdit#tarjeta_editor:focus {{
                 border: 1px solid {p['editor_foco']};
             }}
             QLabel#etiqueta_variable {{
                 color: {p['tarjeta_texto']};
-                font-size: 12px;
+                font-size: 11px;
                 font-weight: 600;
                 background: transparent;
             }}
@@ -1183,7 +1183,7 @@ class TarjetaSugerenciaFlotante(_VentanaFlotanteBase):
                 border: 1px solid {p['editor_borde']};
                 border-radius: 6px;
                 padding: 4px 8px;
-                font-size: 12px;
+                font-size: 11px;
             }}
             QLineEdit#campo_variable:focus {{
                 border: 1px solid {p['editor_foco']};
@@ -1194,7 +1194,7 @@ class TarjetaSugerenciaFlotante(_VentanaFlotanteBase):
                 border: 1px solid {p['preview_vars_borde']};
                 border-radius: 7px;
                 padding: 6px 8px;
-                font-size: 12px;
+                font-size: 11px;
             }}
             QLabel#tarjeta_error_vars {{
                 color: {p['error_vars_texto']};

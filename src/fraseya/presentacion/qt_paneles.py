@@ -704,14 +704,14 @@ class PanelImportar(QWidget):
         columnas.setSpacing(6)
         columnas.addStretch()
         nota = QLabel('Columnas, en este orden:')
-        nota.setStyleSheet('font-size:12px; color:#64748b; background:transparent;')
+        nota.setStyleSheet('font-size:11px; color:#64748b; background:transparent;')
         columnas.addWidget(nota)
         for n, nombre in enumerate(('categoría', 'título', 'abreviatura', 'contenido'), 1):
             chip = QLabel(f'{n} · {nombre}')
-            chip.setStyleSheet('font-size:12px; font-weight:700; color:#1d4fb0; background:#e8f0fe; border-radius:10px; padding:3px 10px;')
+            chip.setStyleSheet('font-size:11px; font-weight:700; color:#1d4fb0; background:#e8f0fe; border-radius:10px; padding:3px 10px;')
             columnas.addWidget(chip)
         limites = QLabel('Máximo 10 MB y 10.000 filas, sin fórmulas.')
-        limites.setStyleSheet('font-size:12px; color:#64748b; background:transparent;')
+        limites.setStyleSheet('font-size:11px; color:#64748b; background:transparent;')
         columnas.addWidget(limites)
         columnas.addStretch()
         zl.addLayout(columnas)
@@ -1049,7 +1049,7 @@ class PanelCategorias(QWidget):
         self.chip.setStyleSheet(
             f'background:rgba({col.red()},{col.green()},{col.blue()},0.14); color:{codigo};'
             f' border:1px solid rgba({col.red()},{col.green()},{col.blue()},0.45); border-radius:12px;'
-            ' padding:3px 12px; font-size:12px; font-weight:700;')
+            ' padding:3px 12px; font-size:11px; font-weight:700;')
         for clave, b in self._botones_color.items():
             borde = '#0f172a' if clave == codigo.upper() else 'transparent'
             b.setStyleSheet(f'QPushButton {{background:{clave}; border:3px solid {borde}; border-radius:16px;}}')
@@ -1097,12 +1097,12 @@ class PanelCategorias(QWidget):
         avatar.setTextFormat(Qt.PlainText)
         avatar.setFixedSize(34, 34)
         avatar.setAlignment(Qt.AlignCenter)
-        avatar.setStyleSheet(f"background:{c['color']}; color:#ffffff; border-radius:17px; font-size:14px; font-weight:800;")
+        avatar.setStyleSheet(f"background:{c['color']}; color:#ffffff; border-radius:17px; font-size:13px; font-weight:800;")
         h.addWidget(avatar)
         col = QVBoxLayout()
         col.setSpacing(0)
         nombre = QLabel(c['nombre'])
-        nombre.setStyleSheet('font-size:14px; font-weight:700; background:transparent;')
+        nombre.setStyleSheet('font-size:13px; font-weight:700; background:transparent;')
         n = self._contar_frases(c['id'])
         cuenta = QLabel(f'{n} frase' + ('' if n == 1 else 's'))
         cuenta.setObjectName('muted')

@@ -7,10 +7,11 @@ from PySide6.QtWidgets import (
     QVBoxLayout, QWidget,
 )
 
-from .qt_moderacion import _avatar, _fecha, _texto, hace
+from .qt_moderacion import _fecha, _texto, hace
 from .qt_paneles import QLabel, boton
 
 _PERIODOS = (('Hoy', 0), ('Últimos 7 días', 7), ('Todo', None))
+_FICHA = (('usuario', 'Atendido por'), ('horario', 'Horario'), ('mensajes', 'Mensajes'), ('frases', 'Frases usadas'))
 
 
 def _desde(dias):
@@ -42,19 +43,11 @@ class FilaConversacion(QFrame):
         self._c, self._al_elegir = c, al_elegir
         fondo, borde = ('#eef4ff', '#2875e8') if seleccionada else ('#ffffff', 'transparent')
         self.setStyleSheet(f'QFrame#fila_conversacion{{background:{fondo}; border-bottom:1px solid #eef1f6; border-left:3px solid {borde};}}')
-        h = QHBoxLayout(self)
-        h.setContentsMargins(14, 10, 14, 10)
-        h.setSpacing(10)
-        h.addWidget(_avatar(c.autor_correo), 0, Qt.AlignTop)
-        col = QVBoxLayout()
-        col.setSpacing(1)
-        arriba = QHBoxLayout()
-        arriba.addWidget(self._linea(c.autor_correo.split('@')[0], 'font-size:13px; font-weight:700; color:#0f172a;'), 1)
-        arriba.addWidget(_texto(hace(c.fin), 'font-size:11px; color:#64748b;'))
-        col.addLayout(arriba)
-        col.addWidget(self._linea('con ' + c.cliente, 'font-size:11px; color:#64748b;'))
-        col.addWidget(self._linea(c.ultimo.replace('\n', ' '), 'font-size:12px; color:#475569;'))
-        h.addLayout(col, 1)
+        col = QVBoxLayout(self)
+        col.setContentsMargins(14, 10, 14, 10)
+        col.setSpacing(2)
+        col.addWidget(self._linea(c.cliente, 'font-size:12px; font-weight:700; color:#0f172a;'))
+        col.addWidget(self._linea(f'{c.autor_correo.split("@")[0]} · {hace(c.fin)}', 'font-size:11px; color:#64748b;'))
 
     @staticmethod
     def _linea(texto, css):
@@ -79,7 +72,7 @@ def _burbuja(m):
     capa.setSpacing(3)
     capa.addWidget(_texto('Usuario' if usuario else 'Cliente',
                           f'font-size:11px; font-weight:800; color:{"#15803d" if usuario else "#1d4ed8"};'))
-    texto = _texto(m['texto'], 'font-size:13px; color:#1e293b;')
+    texto = _texto(m['texto'], 'font-size:12px; color:#1e293b;')
     texto.setWordWrap(True)
     texto.setTextInteractionFlags(Qt.TextSelectableByMouse)
     capa.addWidget(texto)
@@ -89,13 +82,13 @@ def _burbuja(m):
     pie.addStretch()
     pie.addWidget(_texto(_hora(m.get('enviado', '')), 'font-size:10px; color:#64748b;'))
     capa.addLayout(pie)
-    b.setFixedWidth(430)
+    b.setMaximumWidth(460)
     if usuario:
-        fila.addStretch()
-        fila.addWidget(b)
+        fila.addStretch(1)
+        fila.addWidget(b, 4)
     else:
-        fila.addWidget(b)
-        fila.addStretch()
+        fila.addWidget(b, 4)
+        fila.addStretch(1)
     return fila
 
 
@@ -120,13 +113,10 @@ class PanelInteracciones(QWidget):
         t = QLabel('Interacciones')
         t.setObjectName('heading')
         titulos.addWidget(t)
-        s = QLabel('Conversaciones recientes de su equipo con los clientes en WhatsApp Web.')
-        s.setObjectName('muted')
-        titulos.addWidget(s)
-        cab.addLayout(titulos, 1)
         self.estado_registro = QLabel('')
         self.estado_registro.setObjectName('muted')
-        cab.addWidget(self.estado_registro, 0, Qt.AlignBottom)
+        titulos.addWidget(self.estado_registro)
+        cab.addLayout(titulos, 1)
         cab.addWidget(boton('Actualizar', self.recargar, estilo='ghost'), 0, Qt.AlignBottom)
         raiz.addLayout(cab)
 
@@ -134,7 +124,7 @@ class PanelInteracciones(QWidget):
         cuerpo.setSpacing(14)
         izq = QFrame()
         izq.setObjectName('panel')
-        izq.setFixedWidth(400)
+        izq.setFixedWidth(290)
         il = QVBoxLayout(izq)
         il.setContentsMargins(0, 12, 0, 8)
         il.setSpacing(8)
@@ -144,7 +134,7 @@ class PanelInteracciones(QWidget):
         self.busqueda.setPlaceholderText('Buscar por usuario, cliente o texto…')
         self.busqueda.textChanged.connect(self._pintar_lista)
         filtros.addWidget(self.busqueda)
-        combos = QHBoxLayout()
+        combos = QVBoxLayout()
         self.filtro_usuario = QComboBox()
         self.filtro_usuario.addItem('Todos los usuarios', '')
         self.filtro_usuario.currentIndexChanged.connect(self._pintar_lista)
@@ -152,8 +142,8 @@ class PanelInteracciones(QWidget):
         for texto, dias in _PERIODOS:
             self.periodo.addItem(texto, dias)
         self.periodo.currentIndexChanged.connect(self.recargar)
-        combos.addWidget(self.filtro_usuario, 1)
-        combos.addWidget(self.periodo, 1)
+        combos.addWidget(self.filtro_usuario)
+        combos.addWidget(self.periodo)
         filtros.addLayout(combos)
         il.addLayout(filtros)
         self._scroll = QScrollArea()
@@ -168,17 +158,9 @@ class PanelInteracciones(QWidget):
         dl = QVBoxLayout(der)
         dl.setContentsMargins(18, 14, 18, 14)
         dl.setSpacing(10)
-        cab_chat = QHBoxLayout()
-        col = QVBoxLayout()
-        col.setSpacing(0)
-        self.titulo_chat = _texto('', 'font-size:18px; font-weight:800; color:#0f172a;')
-        self.meta_chat = _texto('', 'font-size:12px; color:#64748b;')
-        col.addWidget(self.titulo_chat)
-        col.addWidget(self.meta_chat)
-        cab_chat.addLayout(col, 1)
-        self.btn_copiar = boton('Copiar', self._copiar, estilo='ghost')
-        cab_chat.addWidget(self.btn_copiar)
-        dl.addLayout(cab_chat)
+        self.titulo_chat = _texto('', 'font-size:17px; font-weight:800; color:#0f172a;')
+        self.titulo_chat.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
+        dl.addWidget(self.titulo_chat)
         self._chat = QScrollArea()
         self._chat.setObjectName('chat_interaccion')
         self._chat.setWidgetResizable(True)
@@ -186,6 +168,27 @@ class PanelInteracciones(QWidget):
         self._chat.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         dl.addWidget(self._chat, 1)
         cuerpo.addWidget(der, 1)
+
+        ficha = QFrame()
+        ficha.setObjectName('panel')
+        ficha.setFixedWidth(230)
+        fl = QVBoxLayout(ficha)
+        fl.setContentsMargins(16, 14, 16, 14)
+        fl.setSpacing(3)
+        fl.addWidget(_texto('Ficha', 'font-size:15px; font-weight:800; color:#0f172a;'))
+        self.ficha = {}
+        for clave, rotulo in _FICHA:
+            fl.addSpacing(10)
+            fl.addWidget(_texto(rotulo, 'font-size:11px; color:#64748b;'))
+            valor = _texto('', 'font-size:12px; color:#0f172a;')
+            valor.setWordWrap(True)
+            fl.addWidget(valor)
+            self.ficha[clave] = valor
+        fl.addSpacing(14)
+        self.btn_copiar = boton('Copiar chat', self._copiar, estilo='ghost')
+        fl.addWidget(self.btn_copiar)
+        fl.addStretch(1)
+        cuerpo.addWidget(ficha)
         raiz.addLayout(cuerpo, 1)
 
         self._aviso = QLabel('')
@@ -230,7 +233,7 @@ class PanelInteracciones(QWidget):
         self._elegir(elegida)
 
     def _pintar_estado(self):
-        self.estado_registro.setText(f'Registro siempre activo · los mensajes se borran a los {self._dias} días' if self._activo
+        self.estado_registro.setText(f'● Registro siempre activo · los mensajes se borran a los {self._dias} días' if self._activo
                                      else 'Falta aplicar la migración 011 para que el registro quede activo')
 
     # ── lista y chat ─────────────────────────────────────────
@@ -280,12 +283,8 @@ class PanelInteracciones(QWidget):
     def _pintar_chat(self):
         c = self._actual
         self.btn_copiar.setEnabled(bool(self._mensajes))
-        if c is None:
-            self.titulo_chat.setText('Ninguna conversación seleccionada')
-            self.meta_chat.setText('')
-        else:
-            self.titulo_chat.setText(f'{c.autor_correo.split("@")[0]} con {c.cliente}')
-            self.meta_chat.setText(f'{_hora(c.inicio)} a {_hora(c.fin)} · {c.mensajes} mensajes · {c.frases} frases usadas')
+        self.titulo_chat.setText(c.cliente if c else 'Ninguna conversación seleccionada')
+        self._pintar_ficha()
         cuerpo = QWidget()
         cuerpo.setObjectName('cuerpo_chat')
         cuerpo.setStyleSheet('QWidget#cuerpo_chat{background:#eef2ec;}')
@@ -300,6 +299,22 @@ class PanelInteracciones(QWidget):
             capa.addLayout(_burbuja(m))
         capa.addStretch(1)
         self._chat.setWidget(cuerpo)
+
+    def _pintar_ficha(self):
+        c = self._actual
+        datos = dict.fromkeys((clave for clave, _ in _FICHA), '—')
+        if c is not None:
+            datos['usuario'] = c.autor_correo.split('@')[0]
+            datos['horario'] = f'{_dia(c.inicio)} · {_hora(c.inicio)} a {_hora(c.fin)}'
+            if self._mensajes:
+                usuario = sum(m['rol'] == 'agente' for m in self._mensajes)
+                datos['mensajes'] = f'{len(self._mensajes) - usuario} del cliente · {usuario} del usuario'
+            else:
+                datos['mensajes'] = str(c.mensajes)
+            nombres = dict.fromkeys(m['frase'] for m in self._mensajes if m.get('frase'))
+            datos['frases'] = ', '.join(nombres) or (str(c.frases) if c.frases else 'Ninguna')
+        for clave, valor in datos.items():
+            self.ficha[clave].setText(valor)
 
     def _copiar(self):
         lineas = [f'[{_dia(m.get("enviado", ""))} {_hora(m.get("enviado", ""))}] '

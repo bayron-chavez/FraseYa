@@ -81,7 +81,7 @@ def _seccion(texto):
 
 
 def _chip(texto, css):
-    e = _simple(texto, css + 'border-radius:8px; padding:3px 10px; font-size:12px; font-weight:600;')
+    e = _simple(texto, css + 'border-radius:8px; padding:3px 10px; font-size:11px; font-weight:600;')
     return e
 
 
@@ -159,7 +159,7 @@ class FichaFrase(QFrame):
         self.rejilla.setHorizontalSpacing(12)
         self.rejilla.setVerticalSpacing(6)
         raiz.addLayout(self.rejilla)
-        self.aviso = _simple('', 'font-size:12px; color:#b45309;')
+        self.aviso = _simple('', 'font-size:11px; color:#b45309;')
         self.aviso.hide()
         raiz.addWidget(self.aviso)
 
@@ -202,7 +202,7 @@ class FichaFrase(QFrame):
             item = self.chips.takeAt(0)
             if item.widget() is not None:
                 item.widget().deleteLater()
-        self.chips.addWidget(_chip(frase['abreviatura'], 'background:#eef2f7; color:#334155; font-family:Consolas;'))
+        self.chips.addWidget(_chip(frase['abreviatura'], 'background:#eef2f7; color:#334155;'))
         if categoria:
             self.chips.addWidget(_chip(categoria, 'background:#e8f0fe; color:#1d4ed8;'))
         self.chips.addStretch()
@@ -226,8 +226,8 @@ class FichaFrase(QFrame):
             el = QHBoxLayout(etiqueta)
             el.setContentsMargins(0, 0, 0, 0)
             el.setSpacing(6)
-            el.addWidget(_simple(nombre_legible(nombre), 'font-size:12px; font-weight:700; color:#0f172a;'))
-            el.addWidget(_simple('{' + nombre + '}', f'font-size:11px; font-family:Consolas; color:{AZUL};'))
+            el.addWidget(_simple(nombre_legible(nombre), 'font-size:11px; font-weight:700; color:#0f172a;'))
+            el.addWidget(_simple('{' + nombre + '}', f'font-size:11px; color:{AZUL};'))
             el.addStretch()
             campo = QLineEdit(iniciales.get(nombre, ''))
             campo.setPlaceholderText('Ejemplo: ' + EJEMPLOS[nombre.lower()] if nombre.lower() in EJEMPLOS else 'Ingrese el valor')
@@ -302,7 +302,7 @@ class BurbujaChat(QFrame):
                               ' border-top-right-radius:2px;}')
         capa = QVBoxLayout(burbuja)
         capa.setContentsMargins(14, 8, 14, 8)
-        self._etiqueta = TextoResaltado('font-size:14px; color:#111b21;')
+        self._etiqueta = TextoResaltado('font-size:13px; color:#111b21;')
         capa.addWidget(self._etiqueta)
         fila.addWidget(burbuja, 5)
         self._plano = ''

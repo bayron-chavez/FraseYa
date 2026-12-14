@@ -124,7 +124,7 @@ class FilaPropuesta(QFrame):
         columna = QVBoxLayout()
         columna.setSpacing(1)
         arriba = QHBoxLayout()
-        titulo = _texto(propuesta.titulo, 'font-size:13px; font-weight:700; color:#0f172a;')
+        titulo = _texto(propuesta.titulo, 'font-size:12px; font-weight:700; color:#0f172a;')
         titulo.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         arriba.addWidget(titulo, 1)
         arriba.addWidget(_texto(hace(propuesta.creada), 'font-size:11px; color:#64748b;'))
@@ -133,7 +133,7 @@ class FilaPropuesta(QFrame):
         meta.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         columna.addWidget(meta)
         extracto = propuesta.contenido.replace('\n', ' ')
-        resumen = _texto(extracto, 'font-size:12px; color:#475569;')
+        resumen = _texto(extracto, 'font-size:11px; color:#475569;')
         resumen.setSizePolicy(QSizePolicy.Ignored, QSizePolicy.Preferred)
         columna.addWidget(resumen)
         fila.addLayout(columna, 1)
@@ -252,7 +252,7 @@ class PanelModeracion(QWidget):
         titulos_d = QVBoxLayout()
         titulos_d.setSpacing(1)
         self._titulo = _texto('', 'font-size:21px; font-weight:800; color:#0f172a;')
-        self._meta = _texto('', 'font-size:12px; color:#64748b;')
+        self._meta = _texto('', 'font-size:11px; color:#64748b;')
         titulos_d.addWidget(self._titulo)
         titulos_d.addWidget(self._meta)
         cab_d.addLayout(titulos_d, 1)
@@ -283,7 +283,7 @@ class PanelModeracion(QWidget):
         dec.setContentsMargins(0, 0, 0, 0)
         dec.setSpacing(8)
         dec.addWidget(_texto('Motivo de la decisión (obligatorio; lo verá el autor). Un clic en un motivo frecuente lo completa:',
-                             'font-size:12px; color:#64748b;'))
+                             'font-size:11px; color:#64748b;'))
         chips = QGridLayout()
         chips.setHorizontalSpacing(6)
         chips.setVerticalSpacing(6)
@@ -292,7 +292,7 @@ class PanelModeracion(QWidget):
             b = QPushButton(m)
             b.setObjectName('chip_motivo')
             b.setCursor(Qt.PointingHandCursor)
-            b.setStyleSheet('QPushButton#chip_motivo{padding:5px 12px; border-radius:14px; font-size:12px; font-weight:600;'
+            b.setStyleSheet('QPushButton#chip_motivo{padding:5px 12px; border-radius:14px; font-size:11px; font-weight:600;'
                             'background:white; color:#334155; border:1px solid #cbd5e1;}'
                             'QPushButton#chip_motivo:hover{background:#eff5fe; border:1px solid #cfe0f7; color:#246bcc;}')
             b.clicked.connect(lambda _=False, t=m: self._usar_motivo(t))
@@ -313,7 +313,7 @@ class PanelModeracion(QWidget):
         acciones.addWidget(self.btn_aprobar)
         dec.addLayout(acciones)
         cl.addWidget(self._decision)
-        self._resultado = _texto('', 'font-size:13px; color:#475569;')
+        self._resultado = _texto('', 'font-size:12px; color:#475569;')
         self._resultado.setWordWrap(True)
         cl.addWidget(self._resultado)
         dl.addWidget(self._contenido, 1)
@@ -328,7 +328,7 @@ class PanelModeracion(QWidget):
         for tecla, texto in (('Alt+A', 'Aprobar'), ('Alt+R', 'Rechazar'), ('Alt+C', 'Pedir cambios'), ('Alt+↑ ↓', 'Anterior / siguiente')):
             fila = QHBoxLayout()
             fila.addWidget(_texto(tecla, 'font-size:11px; font-weight:800; color:#334155; background:#eef2f7; border:1px solid #d5deeb; border-radius:5px; padding:1px 8px;'))
-            fila.addWidget(_texto(texto, 'font-size:12px; color:#475569;'))
+            fila.addWidget(_texto(texto, 'font-size:11px; color:#475569;'))
             fila.addStretch()
             al.addLayout(fila)
         derecha.addWidget(self._tarjeta_autor)
@@ -529,7 +529,7 @@ class PanelModeracion(QWidget):
         punto.setFixedSize(10, 10)
         punto.setStyleSheet(f'background:{color}; border-radius:5px; border:0;')
         fila.addWidget(punto)
-        fila.addWidget(_texto(texto, 'font-size:13px; color:#334155;'))
+        fila.addWidget(_texto(texto, 'font-size:12px; color:#334155;'))
         fila.addStretch()
         return fila
 
@@ -544,7 +544,7 @@ class PanelModeracion(QWidget):
         cab.addWidget(_avatar(p.autor, 36))
         col = QVBoxLayout()
         col.setSpacing(0)
-        col.addWidget(_texto(p.autor.split('@')[0], 'font-size:14px; font-weight:800; color:#0f172a;'))
+        col.addWidget(_texto(p.autor.split('@')[0], 'font-size:13px; font-weight:800; color:#0f172a;'))
         correo = _texto(p.autor, 'font-size:11px; color:#64748b;')
         correo.setWordWrap(True)
         col.addWidget(correo)
@@ -552,9 +552,9 @@ class PanelModeracion(QWidget):
         self._autor_capa.addLayout(cab)
         for clave, valor in (('Propuestas', len(suyas)), ('Aprobadas', aprobadas), ('Rechazadas', rechazadas)):
             fila = QHBoxLayout()
-            fila.addWidget(_texto(clave, 'font-size:12px; color:#64748b;'))
+            fila.addWidget(_texto(clave, 'font-size:11px; color:#64748b;'))
             fila.addStretch()
-            fila.addWidget(_texto(str(valor), 'font-size:13px; font-weight:700; color:#0f172a;'))
+            fila.addWidget(_texto(str(valor), 'font-size:12px; font-weight:700; color:#0f172a;'))
             self._autor_capa.addLayout(fila)
         if revisadas:
             self._autor_capa.addWidget(_texto(f'{round(100 * aprobadas / revisadas)} % de aprobación', 'font-size:11px; color:#64748b;'))
@@ -566,13 +566,13 @@ class PanelModeracion(QWidget):
         self._parecidas_capa.addWidget(_seccion_tarjeta('Parecidas en el catálogo'))
         encontradas = parecidas(p.contenido, self._catalogo)
         if not encontradas:
-            self._parecidas_capa.addWidget(_texto('Ninguna frase del catálogo se le parece.', 'font-size:12px; color:#64748b;'))
+            self._parecidas_capa.addWidget(_texto('Ninguna frase del catálogo se le parece.', 'font-size:11px; color:#64748b;'))
         for titulo, abreviatura, porcentaje in encontradas:
             fila = QHBoxLayout()
             col = QVBoxLayout()
             col.setSpacing(0)
-            col.addWidget(_texto(titulo, 'font-size:13px; font-weight:700; color:#0f172a;'))
-            col.addWidget(_texto(abreviatura, 'font-size:11px; font-family:Consolas; color:#64748b;'))
+            col.addWidget(_texto(titulo, 'font-size:12px; font-weight:700; color:#0f172a;'))
+            col.addWidget(_texto(abreviatura, 'font-size:11px; color:#64748b;'))
             fila.addLayout(col, 1)
             fila.addWidget(_insignia(f'{porcentaje} %', 'aviso' if porcentaje >= 75 else 'neutro'))
             self._parecidas_capa.addLayout(fila)

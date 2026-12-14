@@ -135,6 +135,6 @@ def guardar_generada(gestion, frase):
         if existente['origen'] == 'propia' and existente['contenido'] == frase['contenido'].strip():
             return existente
     categoria = next(c for c in categorias if c['nombre'] == frase['categoria'])
-    abreviatura = gestion._abreviatura_libre('!ia')
+    abreviatura = gestion._abreviatura_libre('ia')
     ident = gestion.crear(frase['titulo'].strip(), abreviatura, frase['contenido'].strip(), categoria['id'])
     return gestion.repo.obtener_frase(ident)

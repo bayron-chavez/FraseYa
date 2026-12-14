@@ -3,7 +3,7 @@ import json
 from pathlib import Path
 
 from PySide6.QtCore import QRectF, QSize, QTimer, Qt, Signal
-from PySide6.QtGui import QColor, QPainter
+from PySide6.QtGui import QFontMetrics, QColor, QPainter
 from PySide6.QtWidgets import (
     QFileDialog, QFrame, QGridLayout, QHBoxLayout, QLineEdit, QPushButton, QScrollArea, QStackedWidget, QTextEdit, QVBoxLayout, QWidget,
 )
@@ -79,7 +79,9 @@ class Interruptor(QPushButton):
         self.setText('Asistente apagado')
 
     def sizeHint(self):
-        ancho = self.fontMetrics().horizontalAdvance('Asistente activado')
+        letra = self.font()
+        letra.setBold(True)                     # se dibuja en negrita: se mide igual
+        ancho = QFontMetrics(letra).horizontalAdvance('Asistente activado')
         return QSize(ancho + self.PISTA[0] + 16, 32)
 
     def paintEvent(self, _evento):
@@ -219,7 +221,7 @@ class PanelAsistente(QWidget):
         else:
             texto, color = 'Abra WhatsApp Web con la extensión de FraseYa para ver las sugerencias.', '#b45309'
         self.conexion.setText(texto)
-        self.conexion.setStyleSheet(f'font-size:13px; font-weight:600; color:{color}; background:transparent;')
+        self.conexion.setStyleSheet(f'font-size:12px; font-weight:600; color:{color}; background:transparent;')
 
     # ── vista del usuario ────────────────────────────────────
     def _construir_usuario(self, raiz):
@@ -241,7 +243,7 @@ class PanelAsistente(QWidget):
             p.setContentsMargins(20, 18, 20, 18)
             p.addWidget(_texto(f'Paso {n}', 'font-size:11px; font-weight:800; color:#1d4fb0;'))
             p.addWidget(_texto(titulo, 'font-size:15px; font-weight:700; color:#0f172a;'))
-            p.addWidget(_texto(detalle, 'font-size:12px; color:#64748b;', True))
+            p.addWidget(_texto(detalle, 'font-size:11px; color:#64748b;', True))
             fila.addWidget(paso, 1)
         raiz.addLayout(fila)
         raiz.addStretch(1)
@@ -262,7 +264,7 @@ class PanelAsistente(QWidget):
             b = QPushButton(nombre)
             b.setCheckable(True)
             b.setCursor(Qt.PointingHandCursor)
-            b.setStyleSheet('QPushButton{padding:9px 18px; border-radius:10px; font-weight:700; border:1px solid #e2e8f0; background:#ffffff; color:#334155;}'
+            b.setStyleSheet('QPushButton{padding:8px 4px; font-size:11px; border-radius:10px; font-weight:700; border:1px solid #e2e8f0; background:#ffffff; color:#334155;}'
                             'QPushButton:checked{border:1px solid #8cb8f5; background:#eaf2fe; color:#1d4fb0;}')
             b.clicked.connect(lambda _=False, n=i: self.abrir_pestana(n))
             self.pestanas.append(b)
@@ -274,7 +276,7 @@ class PanelAsistente(QWidget):
         self.confirmar_importacion = _caja('confirmar_importacion', 'background:#fff7ed; border:1px solid #fed7aa; border-radius:10px;')
         ci = QHBoxLayout(self.confirmar_importacion)
         ci.setContentsMargins(12, 8, 12, 8)
-        self.texto_importacion = _texto('', 'font-size:12px; color:#7c2d12;', True)
+        self.texto_importacion = _texto('', 'font-size:11px; color:#7c2d12;', True)
         ci.addWidget(self.texto_importacion, 1)
         ci.addWidget(boton('Cancelar', self.confirmar_importacion.hide, estilo='ghost'))
         ci.addWidget(boton('Importar', self.aplicar_importacion, True))
@@ -317,7 +319,7 @@ class PanelAsistente(QWidget):
         ev = QVBoxLayout(self.editor_varias)
         ev.setContentsMargins(12, 10, 12, 10)
         ev.addWidget(_texto('Pegue una lista: cada pregunta en una línea que empiece con «P:» y su respuesta en otra con «R:».',
-                            'font-size:12px; color:#475569;', True))
+                            'font-size:11px; color:#475569;', True))
         self.varias = QTextEdit()
         self.varias.setAcceptRichText(False)
         self.varias.setPlaceholderText('P: ¿Tienen garantía?\nR: Sí, 6 meses.')
@@ -360,7 +362,7 @@ class PanelAsistente(QWidget):
         v = QVBoxLayout(w)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(10)
-        v.addWidget(_texto('Elija un tema para completarlo.', 'font-size:13px; color:#475569;'))
+        v.addWidget(_texto('Elija un tema para completarlo.', 'font-size:12px; color:#475569;'))
         rejilla = QGridLayout()
         rejilla.setSpacing(10)
         self.cuadros = {}
@@ -377,9 +379,9 @@ class PanelAsistente(QWidget):
             dentro = QVBoxLayout(b)
             dentro.setContentsMargins(14, 10, 12, 10)
             arriba = QHBoxLayout()
-            titulo = _texto(_TEMAS[clave][0], 'font-size:14px; font-weight:700; color:#0f172a;')
+            titulo = _texto(_TEMAS[clave][0], 'font-size:13px; font-weight:700; color:#0f172a;')
             estado = _texto('', '')
-            resumen = _texto('', 'font-size:12px; color:#64748b;')
+            resumen = _texto('', 'font-size:11px; color:#64748b;')
             for e in (titulo, estado, resumen):
                 e.setAttribute(Qt.WA_TransparentForMouseEvents)
             arriba.addWidget(titulo, 1)
@@ -397,7 +399,7 @@ class PanelAsistente(QWidget):
         c.setContentsMargins(16, 12, 16, 12)
         c.setSpacing(8)
         self.tema_titulo = _texto('', 'font-size:16px; font-weight:800; color:#0f172a;')
-        self.tema_ayuda = _texto('', 'font-size:12px; color:#64748b;', True)
+        self.tema_ayuda = _texto('', 'font-size:11px; color:#64748b;', True)
         self.tema_texto = QTextEdit()
         self.tema_texto.setAcceptRichText(False)
         self.tema_texto.textChanged.connect(self._anotar_borrador)
@@ -520,7 +522,7 @@ class PanelAsistente(QWidget):
         v = QVBoxLayout(w)
         v.setContentsMargins(0, 0, 0, 0)
         v.setSpacing(8)
-        v.addWidget(_texto('Así responderá (ejemplo orientativo)', 'font-size:12px; font-weight:700; color:#334155;'))
+        v.addWidget(_texto('Así responderá (ejemplo orientativo)', 'font-size:11px; font-weight:700; color:#334155;'))
         fondo = _caja('fondo_ejemplo', 'background:#efeae2; border-radius:12px;')
         f = QVBoxLayout(fondo)
         f.setContentsMargins(14, 12, 14, 12)
@@ -528,12 +530,12 @@ class PanelAsistente(QWidget):
         cliente = _caja('ejemplo_cliente', 'background:#ffffff; border-radius:12px;')
         c = QVBoxLayout(cliente)
         c.setContentsMargins(14, 8, 14, 8)
-        c.addWidget(_texto('¿Tienen garantía los equipos?', 'font-size:13px; color:#111b21;'))
+        c.addWidget(_texto('¿Tienen garantía los equipos?', 'font-size:12px; color:#111b21;'))
         f.addWidget(cliente, 0, Qt.AlignLeft)
         caja = _caja('ejemplo_estilo', 'background:#d9fdd3; border-radius:12px;')
         r = QVBoxLayout(caja)
         r.setContentsMargins(14, 10, 14, 10)
-        self.ejemplo = _texto('', 'font-size:13px; color:#111b21;', True)
+        self.ejemplo = _texto('', 'font-size:12px; color:#111b21;', True)
         r.addWidget(self.ejemplo)
         f.addWidget(caja)
         v.addWidget(fondo)
@@ -545,8 +547,8 @@ class PanelAsistente(QWidget):
             h.setContentsMargins(14, 9, 10, 9)
             col = QVBoxLayout()
             col.setSpacing(1)
-            col.addWidget(_texto(titulo, 'font-size:14px; font-weight:700; color:#0f172a;'))
-            col.addWidget(_texto(detalle, 'font-size:12px; color:#64748b;'))
+            col.addWidget(_texto(titulo, 'font-size:13px; font-weight:700; color:#0f172a;'))
+            col.addWidget(_texto(detalle, 'font-size:11px; color:#64748b;'))
             h.addLayout(col, 1)
             selector = Segmentado(opciones)
             selector.currentIndexChanged.connect(self._pintar_ejemplo)
@@ -557,7 +559,7 @@ class PanelAsistente(QWidget):
         self.saludo, self.despedida = QLineEdit(), QLineEdit()
         for campo, titulo, ejemplo in ((self.saludo, 'Saludo (opcional)', '¡Hola! Gracias por escribir a Mi Empresa'),
                                        (self.despedida, 'Despedida (opcional)', 'Quedamos atentos, que tenga un gran día')):
-            v.addWidget(_texto(titulo, 'font-size:12px; font-weight:700; color:#334155;'))
+            v.addWidget(_texto(titulo, 'font-size:11px; font-weight:700; color:#334155;'))
             campo.setMaxLength(ent.MAXIMO_SALUDO)
             campo.setPlaceholderText('Ej.: ' + ejemplo)
             campo.textChanged.connect(self._pintar_ejemplo)
@@ -737,8 +739,8 @@ class PanelAsistente(QWidget):
             h.setContentsMargins(12, 9, 12, 9)
             col = QVBoxLayout()
             col.setSpacing(2)
-            col.addWidget(_texto(pregunta, 'font-size:13px; font-weight:700; color:#0f172a;', True))
-            col.addWidget(_texto(respuesta, 'font-size:12px; color:#475569;', True))
+            col.addWidget(_texto(pregunta, 'font-size:12px; font-weight:700; color:#0f172a;', True))
+            col.addWidget(_texto(respuesta, 'font-size:11px; color:#475569;', True))
             h.addLayout(col, 1)
             h.addWidget(boton('Editar', lambda _=False, n=i: self.editar_par(n), estilo='ghost'))
             h.addWidget(boton('Quitar', lambda _=False, n=i: self.quitar_par(n), estilo='ghost'))

@@ -15,6 +15,7 @@ from . import qt_desplegables, qt_lateral
 from .qt_scroll import DesplazamientoSuave
 from .qt_ficha import BurbujaChat, FichaFrase, VALORES_EJEMPLO, tarjeta
 from .qt_moderacion import PanelModeracion
+from .qt_favoritas import PanelFavoritas
 from .qt_interacciones import PanelInteracciones
 from .qt_asistente import PanelAsistente
 from .qt_catalogo import PanelCatalogo
@@ -36,9 +37,10 @@ class VentanaQt(QMainWindow):
     def __init__(self, gestion, demostracion=False, autenticacion=None, sesion=None):
         super().__init__()
         qt_desplegables.activar()
-        fuente = Path('C:/Windows/Fonts/segoeui.ttf')
-        if fuente.exists():
-            QFontDatabase.addApplicationFont(str(fuente))
+        for archivo in ('verdana.ttf', 'verdanab.ttf'):
+            fuente = Path('C:/Windows/Fonts') / archivo
+            if fuente.exists():
+                QFontDatabase.addApplicationFont(str(fuente))
         self.gestion = gestion
         self.demostracion = demostracion
         self.seleccion = None
@@ -175,6 +177,12 @@ class VentanaQt(QMainWindow):
 
         # Página 1: Mis frases / Favoritas
         self._registrar_pagina('frases', self._crear_pagina_frases())
+
+        self.panel_favoritas = PanelFavoritas(
+            self.gestion, al_copiar=self._copiar_favorita, al_quitar=self._quitar_favorita,
+            al_abrir=self._abrir_favorita, al_ir_a_frases=lambda: self.cambiar_vista(False),
+            al_ordenar=self.frases_cambiaron, parent=self)
+        self._registrar_pagina('favoritas', self.panel_favoritas)
 
         # Página 2: Completar variables y copiar
         self.panel_variables = PanelVariables(
@@ -388,7 +396,9 @@ class VentanaQt(QMainWindow):
         self.banner.hide()
 
     def _enfocar_busqueda(self):
-        self.mostrar_pagina('frases', 'favoritas' if self.favoritas else 'frases')
+        if self.favoritas:
+            self.cambiar_vista(False)
+        self.mostrar_pagina('frases', 'frases')
         self.busqueda.setFocus()
 
     def _crear_pagina_frases(self):
@@ -429,7 +439,7 @@ class VentanaQt(QMainWindow):
 
         biblioteca = QFrame()
         biblioteca.setObjectName('panel')
-        biblioteca.setMinimumWidth(260)
+        biblioteca.setMinimumWidth(232)
         biblioteca.setMaximumWidth(380)
         lista_layout = QVBoxLayout(biblioteca)
         lista_layout.setContentsMargins(1, 12, 1, 8)
@@ -453,21 +463,26 @@ class VentanaQt(QMainWindow):
         editor = QFrame()
         editor.setObjectName('panel')
         campos = QVBoxLayout(editor)
-        campos.setContentsMargins(22, 14, 22, 14)
+        campos.setContentsMargins(14, 14, 14, 14)
         campos.setSpacing(8)
-        superior = QHBoxLayout()
-        superior.setSpacing(10)
+        superior = QVBoxLayout()           # las acciones van bajo el título: al lado no caben
+        superior.setSpacing(8)
         self.titulo_editor = QLabel('Nueva frase')
         self.titulo_editor.setObjectName('titulo_editor')
         encabezado_editor = QVBoxLayout()
         encabezado_editor.setSpacing(3)
-        encabezado_editor.addWidget(self.titulo_editor)
+        fila_titulo = QHBoxLayout()
+        fila_titulo.addWidget(self.titulo_editor)
+        fila_titulo.addStretch()
+        self.origen = EstadoEditor()
+        fila_titulo.addWidget(self.origen)
+        encabezado_editor.addLayout(fila_titulo)
         self.subtitulo_editor = QLabel('')
         self.subtitulo_editor.setObjectName('subtitulo_editor')
-        self.subtitulo_editor.setStyleSheet('font-size:13px; color:#475569;')
+        self.subtitulo_editor.setStyleSheet('font-size:12px; color:#475569;')
         encabezado_editor.addWidget(self.subtitulo_editor)
+        self.subtitulo_editor.setWordWrap(True)
         superior.addLayout(encabezado_editor)
-        superior.addStretch()
         self.favorita = boton('', self.alternar)
         marcar_favorita(self.favorita, False)
         self.btn_duplicar = boton(' Duplicar', self.duplicar)
@@ -475,7 +490,7 @@ class VentanaQt(QMainWindow):
         self.eliminar = boton(' Eliminar', self.eliminar_frase)
         poner_icono(self.eliminar, 'borrar', '#dc2626')
         self.barra_editor = barra_acciones([self.favorita, self.btn_duplicar, self.eliminar])
-        superior.addWidget(self.barra_editor)
+        superior.addWidget(self.barra_editor, 0, Qt.AlignLeft)
         campos.addLayout(superior)
         separador = QFrame()
         separador.setObjectName('separador_editor')
@@ -505,7 +520,7 @@ class VentanaQt(QMainWindow):
         abre.setSpacing(4)
         abre_rotulo = QHBoxLayout()
         abre_rotulo.addWidget(QLabel('Abreviatura'))
-        ayuda = QLabel('Ej.: !hola')
+        ayuda = QLabel('Ej.: hola')
         ayuda.setObjectName('muted')
         abre_rotulo.addWidget(ayuda)
         abre_rotulo.addStretch()
@@ -535,15 +550,17 @@ class VentanaQt(QMainWindow):
         barra_vars.setStyleSheet('QWidget#barra_variables{background:#f8fafc; border-top-left-radius:10px;'
                                  ' border-top-right-radius:10px; border-bottom:1px solid #e2e8f0;}')
         variables = QHBoxLayout(barra_vars)
-        variables.setContentsMargins(10, 8, 10, 8)
+        variables.setContentsMargins(6, 6, 6, 6)
+        variables.setSpacing(4)
         texto_vars = QLabel('Insertar variable')
         texto_vars.setObjectName('muted')
-        variables.addWidget(texto_vars)
+        l_msg.addWidget(texto_vars)
         for nombre in VARIABLES_OFICIALES[:3]:
             variables.addWidget(boton('{' + nombre + '}', lambda checked=False, n=nombre: self.insertar_variable(n),
                                       estilo='variable'))
         otras = QComboBox()
         otras.addItems(['Otra…', *VARIABLES_OFICIALES[3:]])
+        otras.setMaximumWidth(112)
         otras.activated.connect(lambda index: (self.insertar_variable(otras.itemText(index)), otras.setCurrentIndex(0)) if index else None)
         variables.addWidget(otras)
         variables.addStretch()
@@ -598,8 +615,6 @@ class VentanaQt(QMainWindow):
         campos.addWidget(self.confirmar_eliminacion)
 
         acciones = QHBoxLayout()
-        self.origen = EstadoEditor()
-        acciones.addWidget(self.origen)
         acciones.addStretch()
         self.deshacer = boton('Deshacer', self.deshacer_frase, estilo='enlace')
         acciones.addWidget(self.deshacer)
@@ -616,7 +631,7 @@ class VentanaQt(QMainWindow):
         editor_scroll = QScrollArea()
         editor_scroll.setWidgetResizable(True)
         editor_scroll.setFrameShape(QFrame.NoFrame)
-        editor_scroll.setMinimumWidth(420)
+        editor_scroll.setMinimumWidth(440)
         editor_scroll.setHorizontalScrollBarPolicy(Qt.ScrollBarAlwaysOff)
         editor_scroll.setWidget(editor)
         vacio = QFrame()
@@ -682,8 +697,10 @@ class VentanaQt(QMainWindow):
     def cambiar_vista(self, favoritas):
         self.favoritas = favoritas
         self.encabezado.setText('Favoritas' if favoritas else 'Mis frases')
-        self.mostrar_pagina('frases', 'favoritas' if favoritas else 'frases')
+        self.mostrar_pagina('favoritas' if favoritas else 'frases')
         self.refrescar()
+        if favoritas:
+            self.panel_favoritas.setFocus()
 
     def refrescar(self, *_):
         self._ocultar_confirmaciones_editor()
@@ -725,6 +742,8 @@ class VentanaQt(QMainWindow):
         self.estado.mostrar_recuento(len(origenes), propias, len(origenes) - propias,
                                      'Demostración · datos temporales' if self.demostracion else None)
         self.deshacer.setEnabled(self.gestion.puede_deshacer())
+        if self.favoritas:
+            self.panel_favoritas.pintar()
         if self.lista.currentItem():
             self.seleccionar(self.lista.currentItem())
         elif self._modo_nueva:
@@ -799,7 +818,7 @@ class VentanaQt(QMainWindow):
         self.aviso_moderacion.setStyleSheet(
             'QFrame#aviso_moderacion{background:%s; border:1px solid %s; border-radius:10px;}' %
             (('#fef2f2', '#fecaca') if rojo else ('#fffbeb', '#fde68a')))
-        self.texto_moderacion.setStyleSheet('background:transparent; border:0; font-size:13px; color:%s;' %
+        self.texto_moderacion.setStyleSheet('background:transparent; border:0; font-size:12px; color:%s;' %
                                             ('#991b1b' if rojo else '#92400e'))
         self.texto_moderacion.setText(textos.get(estado, ''))
         self.aviso_moderacion.show()
@@ -851,7 +870,9 @@ class VentanaQt(QMainWindow):
 
     def nueva(self, foco=True):
         self._ocultar_confirmaciones_editor()
-        self.mostrar_pagina('frases', 'favoritas' if self.favoritas else 'frases')
+        if self.favoritas:
+            self.cambiar_vista(False)
+        self.mostrar_pagina('frases', 'frases')
         if self.seleccion is not None:
             self._previa = self.seleccion['id']
         self.seleccion = None
@@ -1017,6 +1038,22 @@ class VentanaQt(QMainWindow):
             return
         self._iniciar_copia(self.contenido.toPlainText(), self.titulo.text(), origen='frases')
 
+    def _copiar_favorita(self, f):
+        if f.get('estado_moderacion', 'aprobada') != 'aprobada':
+            self.mostrar_aviso('Esta frase está en revisión y no se puede usar todavía.', 'aviso')
+            return
+        self._iniciar_copia(f['contenido'], f['titulo'])
+
+    def _quitar_favorita(self, f):
+        self.operar(lambda: self.gestion.alternar_favorita(f['id']))
+
+    def _abrir_favorita(self, f):
+        self.cambiar_vista(False)
+        self.busqueda.clear()
+        self.filtro.setCurrentIndex(0)
+        self.filtro_categoria.setCurrentIndex(0)
+        self.mostrar_id(f['id'])
+
     def _copiar_resuelto(self, texto):
         """Copia el texto ya completado desde la ficha de una frase compartida."""
         QApplication.clipboard().setText(texto)
@@ -1032,7 +1069,7 @@ class VentanaQt(QMainWindow):
         if self._origen_variables == 'ia' and 'ia_manual' in self._paginas:
             self.mostrar_pagina('ia_manual', 'ia')
         else:
-            self.mostrar_pagina('frases', 'favoritas' if self.favoritas else 'frases')
+            self.mostrar_pagina('favoritas' if self.favoritas else 'frases')
 
     def mostrar_id(self, ident):
         for i in range(self.lista.count()):

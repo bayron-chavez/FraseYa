@@ -175,7 +175,7 @@ class DelegadoFrase(QStyledItemDelegate):
         pintor.fillRect(QRect(r.left(), r.bottom(), r.width(), 1), QColor('#eef1f6'))
         x, ancho = r.left() + 16, r.width() - 30
 
-        mono = QFont('Consolas')
+        mono = QFont('Verdana')
         mono.setPixelSize(12)
         abreviatura = QFontMetrics(mono).elidedText(f['abreviatura'], Qt.ElideRight, ancho // 2)
         ancho_abr = QFontMetrics(mono).horizontalAdvance(abreviatura) + 16
@@ -188,7 +188,7 @@ class DelegadoFrase(QStyledItemDelegate):
         pintor.drawText(caja, Qt.AlignCenter, abreviatura)
 
         def linea(texto, y, alto, tam, peso, color, sangria=0, disponible=ancho):
-            fuente = QFont('Segoe UI')
+            fuente = QFont('Verdana')
             fuente.setPixelSize(tam)
             fuente.setWeight(peso)
             pintor.setFont(fuente)
@@ -199,7 +199,7 @@ class DelegadoFrase(QStyledItemDelegate):
 
         titulo = ('★ ' if f.get('favorita') else '') + f['titulo']
         linea(titulo, 12, 22, 13, QFont.Bold, '#0f172a', disponible=ancho - ancho_abr - 8)
-        linea(f['contenido'].replace('\n', ' '), 37, 20, 12, QFont.Medium, '#475569')
+        linea(f['contenido'].replace('\n', ' '), 37, 20, 12, QFont.Normal, '#475569')
         pintor.setPen(Qt.NoPen)
         pintor.setBrush(QColor(f.get('color') or COLOR_DEFECTO))
         pintor.drawEllipse(QRectF(x, r.top() + 65, 8, 8))
@@ -208,7 +208,7 @@ class DelegadoFrase(QStyledItemDelegate):
         if estado != 'aprobada':
             detalle += '  ·  ' + {'pendiente': 'En revisión', 'rechazada': 'Rechazada',
                                    'cambios': 'Cambios solicitados'}.get(estado, estado)
-        linea(detalle, 59, 20, 12, QFont.Medium, '#475569' if estado == 'aprobada' else
+        linea(detalle, 59, 20, 12, QFont.Normal, '#475569' if estado == 'aprobada' else
               '#b91c1c' if estado == 'rechazada' else '#b45309', sangria=14)
         pintor.restore()
 

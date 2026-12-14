@@ -168,8 +168,8 @@ def crear_plantilla(ruta):
     hoja = libro.active
     hoja.title = 'Frases'
     hoja.append(list(COLUMNAS))
-    hoja.append(['General', 'Saludo inicial', '!saludo', 'Hola {nombre}, gracias por escribirnos. ¿En qué puedo ayudarle?'])
-    hoja.append(['General', 'Despedida', '!adios', 'Gracias por su preferencia. ¡Que tenga un excelente día!'])
+    hoja.append(['General', 'Saludo inicial', 'saludo', 'Hola {nombre}, gracias por escribirnos. ¿En qué puedo ayudarle?'])
+    hoja.append(['General', 'Despedida', 'adios', 'Gracias por su preferencia. ¡Que tenga un excelente día!'])
     for columna, ancho in zip('ABCD', (18, 28, 16, 70)):
         hoja.column_dimensions[columna].width = ancho
     libro.save(ruta)

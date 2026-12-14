@@ -50,7 +50,7 @@ def _tarjeta_kpi(titulo, valor, extra):
     capa.addWidget(_seccion(titulo))
     etiqueta = _texto(valor, 'font-size:26px; font-weight:800; color:#0f172a;')
     capa.addWidget(etiqueta)
-    detalle = _texto(extra, 'font-size:12px; color:#64748b;')
+    detalle = _texto(extra, 'font-size:11px; color:#64748b;')
     capa.addWidget(detalle)
     return marco, etiqueta, detalle
 
@@ -77,21 +77,21 @@ class FilaFrase(QFrame):
         capa.addWidget(self.caja)
         titulos = QVBoxLayout()
         titulos.setSpacing(0)
-        titulos.addWidget(_texto(fila.titulo, 'font-size:13px; font-weight:700; color:#0f172a;'))
-        titulos.addWidget(_texto(fila.abreviatura, 'font-size:11px; font-family:Consolas; color:#64748b;'))
+        titulos.addWidget(_texto(fila.titulo, 'font-size:12px; font-weight:700; color:#0f172a;'))
+        titulos.addWidget(_texto(fila.abreviatura, 'font-size:11px; color:#64748b;'))
         capa.addLayout(titulos, 4)
-        capa.addWidget(_texto(fila.categoria, 'font-size:12px; color:#334155;'), 2)
+        capa.addWidget(_texto(fila.categoria, 'font-size:11px; color:#334155;'), 2)
         autor = QHBoxLayout()
         if fila.autor:
             autor.addWidget(_avatar(fila.autor, 24))
-            autor.addWidget(_texto(fila.autor.split('@')[0], 'font-size:12px; color:#334155;'))
+            autor.addWidget(_texto(fila.autor.split('@')[0], 'font-size:11px; color:#334155;'))
         else:
-            autor.addWidget(_texto('Sin registro', 'font-size:12px; color:#94a3b8;'))
+            autor.addWidget(_texto('Sin registro', 'font-size:11px; color:#94a3b8;'))
         autor.addStretch()
         capa.addLayout(autor, 3)
         fechas = QVBoxLayout()
         fechas.setSpacing(0)
-        fechas.addWidget(_texto(fecha_corta(fila.creada) or '—', 'font-size:12px; color:#334155;'))
+        fechas.addWidget(_texto(fecha_corta(fila.creada) or '—', 'font-size:11px; color:#334155;'))
         if fila.editada and fecha_corta(fila.editada) != fecha_corta(fila.creada):
             fechas.addWidget(_texto('editada ' + fecha_corta(fila.editada), 'font-size:11px; color:#64748b;'))
         capa.addLayout(fechas, 2)
@@ -267,13 +267,13 @@ class PanelCatalogoAdmin(QWidget):
         self.barra_seleccion.setStyleSheet('QFrame#barra_seleccion{background:#0a1f5c; border-radius:10px;}')
         bh = QHBoxLayout(self.barra_seleccion)
         bh.setContentsMargins(16, 8, 12, 8)
-        self.texto_seleccion = _texto('', 'font-size:13px; font-weight:700; color:white;')
+        self.texto_seleccion = _texto('', 'font-size:12px; font-weight:700; color:white;')
         bh.addWidget(self.texto_seleccion)
         bh.addStretch()
         for texto, accion in (('Mover de categoría', self._pedir_mover), ('Retirar', self._pedir_retiro_seleccion)):
             b = QPushButton(texto)
             b.setStyleSheet('QPushButton{background:rgba(255,255,255,0.14); color:white; border:0; border-radius:8px;'
-                            ' padding:6px 12px; font-size:12px; font-weight:600;}'
+                            ' padding:6px 12px; font-size:11px; font-weight:600;}'
                             'QPushButton:hover{background:rgba(255,255,255,0.24);}')
             b.clicked.connect(accion)
             bh.addWidget(b)
@@ -354,7 +354,7 @@ class PanelCatalogoAdmin(QWidget):
         self.campo_contenido.setAcceptRichText(False)
         capa.addWidget(self.campo_contenido, 1)
         self.nota_editor = _texto('Al guardar se publica una versión nueva: su equipo recibe el cambio en la próxima sincronización.',
-                                  'font-size:12px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:8px 12px;')
+                                  'font-size:11px; color:#92400e; background:#fffbeb; border:1px solid #fde68a; border-radius:10px; padding:8px 12px;')
         self.nota_editor.setWordWrap(True)
         capa.addWidget(self.nota_editor)
         acciones = QHBoxLayout()
@@ -523,11 +523,11 @@ class PanelCatalogoAdmin(QWidget):
             punto.setFixedSize(12, 12)
             punto.setStyleSheet(f'background:{c["color"]}; border-radius:6px; border:0;')
             h.addWidget(punto)
-            h.addWidget(_texto(c['nombre'], 'font-size:14px; font-weight:700; color:#0f172a;'), 1)
-            h.addWidget(_texto(f'{c["frases"]} frase{"s" if c["frases"] != 1 else ""}', 'font-size:13px; color:#475569;'))
+            h.addWidget(_texto(c['nombre'], 'font-size:13px; font-weight:700; color:#0f172a;'), 1)
+            h.addWidget(_texto(f'{c["frases"]} frase{"s" if c["frases"] != 1 else ""}', 'font-size:12px; color:#475569;'))
             filas.append(f)
         pie, ph = self._fila_base()
-        ph.addWidget(_texto('Para crear, renombrar o cambiar el color de una categoría use la pantalla Categorías.', 'font-size:13px; color:#64748b;'), 1)
+        ph.addWidget(_texto('Para crear, renombrar o cambiar el color de una categoría use la pantalla Categorías.', 'font-size:12px; color:#64748b;'), 1)
         if self._al_categorias:
             ph.addWidget(boton('Gestionar categorías', self._al_categorias, estilo='ghost'))
         filas.append(pie)
@@ -540,15 +540,15 @@ class PanelCatalogoAdmin(QWidget):
             h.addWidget(_insignia(a.nivel, 'error' if a.nivel == 'Alto' else 'aviso'))
             col = QVBoxLayout()
             col.setSpacing(0)
-            col.addWidget(_texto(a.titulo, 'font-size:13px; font-weight:700; color:#0f172a;'))
-            detalle = _texto(a.detalle, 'font-size:12px; color:#64748b;')
+            col.addWidget(_texto(a.titulo, 'font-size:12px; font-weight:700; color:#0f172a;'))
+            detalle = _texto(a.detalle, 'font-size:11px; color:#64748b;')
             detalle.setWordWrap(True)
             col.addWidget(detalle)
             h.addLayout(col, 1)
             filas.append(f)
         if not filas:
             f, h = self._fila_base()
-            h.addWidget(_texto('No se detectaron problemas en el catálogo publicado.', 'font-size:13px; color:#15803d;'))
+            h.addWidget(_texto('No se detectaron problemas en el catálogo publicado.', 'font-size:12px; color:#15803d;'))
             filas.append(f)
         self._llenar(self._scroll_calidad, filas)
 
@@ -558,21 +558,21 @@ class PanelCatalogoAdmin(QWidget):
             f, h = self._fila_base()
             col = QVBoxLayout()
             col.setSpacing(0)
-            col.addWidget(_texto(f'{r.get("titulo", "")}  ·  {r.get("abreviatura", "")}', 'font-size:13px; font-weight:700; color:#0f172a;'))
+            col.addWidget(_texto(f'{r.get("titulo", "")}  ·  {r.get("abreviatura", "")}', 'font-size:12px; font-weight:700; color:#0f172a;'))
             quien = (r.get('retirada_por') or '').split('@')[0]
             meta = f'{r.get("categoria", "")} · retirada el {fecha_corta(r.get("retirada"))} por {quien}'
             if r.get('autor'):
                 meta += f' · autor {r["autor"].split("@")[0]}'
-            col.addWidget(_texto(meta, 'font-size:12px; color:#64748b;'))
+            col.addWidget(_texto(meta, 'font-size:11px; color:#64748b;'))
             if r.get('motivo'):
-                col.addWidget(_texto('Motivo: ' + r['motivo'], 'font-size:12px; color:#92400e;'))
+                col.addWidget(_texto('Motivo: ' + r['motivo'], 'font-size:11px; color:#92400e;'))
             h.addLayout(col, 1)
             h.addWidget(boton('Restaurar', lambda checked=False, reg=r: self._restaurar(reg), estilo='ghost'))
             filas.append(f)
         if not filas:
             f, h = self._fila_base()
             h.addWidget(_texto('Todavía no se ha retirado ninguna frase. Las que retire quedarán aquí como registro.',
-                               'font-size:13px; color:#64748b;'))
+                               'font-size:12px; color:#64748b;'))
             filas.append(f)
         self._llenar(self._scroll_retiradas, filas)
 

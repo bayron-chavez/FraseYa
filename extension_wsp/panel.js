@@ -24,7 +24,7 @@
     :host { all: initial; }
     .panel { position: fixed; top: 0; right: 0; bottom: 0; width: ${ANCHO}px; z-index: 2147483000; box-sizing: border-box;
       display: flex; flex-direction: column; background: #f4f6fb;
-      font-family: 'Segoe UI', system-ui, sans-serif; color: #0f172a; }
+      font-family: Verdana, system-ui, sans-serif; color: #0f172a; }
     .cab { display: flex; align-items: center; gap: 10px; padding: 8px 10px 8px 16px; background: #0a1f5c; color: #fff; }
     .titulo { flex: 1; font-size: 14px; font-weight: 700; }
     .cuerpo { flex: 1; min-height: 0; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 12px 14px; }
@@ -40,7 +40,7 @@
     textarea:focus { border-color: var(--c); background: #fff; }
     .fuente { font-size: 10px; color: #64748b; margin-bottom: 7px; }
     .fila { display: flex; gap: 7px; }
-    button { font: 700 12.5px 'Segoe UI', system-ui, sans-serif; border-radius: 9px; padding: 7px 14px; cursor: pointer;
+    button { font: 700 12.5px Verdana, system-ui, sans-serif; border-radius: 9px; padding: 7px 14px; cursor: pointer;
       background: #fff; color: #334155; border: 1px solid #cbd5e1; }
     button.principal { flex: 1; background: var(--c); border-color: var(--c); color: #fff; }
     button.cerrar { background: transparent; border: 0; color: #c7d5f5; font-size: 15px; padding: 4px 8px; }

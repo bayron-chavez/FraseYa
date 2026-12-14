@@ -74,7 +74,7 @@ class TarjetaBandeja(QFrame):
         botones.addWidget(self.btn_sincronizar)
         v.addLayout(botones)
         self.btn_salir = boton('Salir de FraseYa', lambda: (self.hide(), salir()), estilo='ghost')
-        self.btn_salir.setStyleSheet('QPushButton{background:transparent; border:0; color:#64748b; font-size:12px; padding:8px;}'
+        self.btn_salir.setStyleSheet('QPushButton{background:transparent; border:0; color:#64748b; font-size:11px; padding:8px;}'
                                      'QPushButton:hover{color:#b91c1c;}')
         v.addWidget(self.btn_salir, 0, Qt.AlignCenter)
 
@@ -95,7 +95,7 @@ class TarjetaBandeja(QFrame):
             h.addWidget(punto, 0, Qt.AlignTop)
             col = QVBoxLayout()
             col.setSpacing(0)
-            col.addWidget(_texto(titulo, 'font-size:13px; font-weight:700; color:#0f172a;'))
+            col.addWidget(_texto(titulo, 'font-size:12px; font-weight:700; color:#0f172a;'))
             col.addWidget(_texto(detalle, 'font-size:11.5px; color:#64748b;'))
             h.addLayout(col, 1)
             self._filas.addWidget(fila)

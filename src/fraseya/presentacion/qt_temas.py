@@ -355,7 +355,7 @@ def hoja_estilo(tema: str = TEMA_PREDETERMINADO) -> str:
     clave = normalizar_tema(tema)
     c = {**_PALETAS[clave], **_DETALLES[clave]}
     return f'''
-QWidget {{font-family: 'Segoe UI'; font-size:13px; font-weight:600; color:{c['texto']}; background:{c['fondo']};}}
+QWidget {{font-family: 'Verdana'; font-size:11px; font-weight:400; color:{c['texto']}; background:{c['fondo']};}}
 QMainWindow, QDialog, QMessageBox {{background:{c['fondo']}; color:{c['texto']};}}
 QStackedWidget {{background:transparent;}}
 QScrollArea {{background:transparent; border:0;}}
@@ -373,14 +373,14 @@ QFrame#banner_error {{background:{c['banner_error_fondo']}; border:1px solid {c[
 QLabel {{background:transparent; color:{c['texto']};}}
 QLabel#brand {{font-size:24px; font-weight:700; color:{c['brand']};}}
 QLabel#heading {{font-size:28px; font-weight:600; color:{c['texto']};}}
-QLabel#muted {{color:{c['texto_tenue']}; font-size:12px;}}
-QLabel#section {{font-weight:700; font-size:14px; color:{c['texto']};}}
+QLabel#muted {{color:{c['texto_tenue']}; font-size:11px;}}
+QLabel#section {{font-weight:700; font-size:13px; color:{c['texto']};}}
 QLabel#nav_group {{color:{c['nav_group']}; font-size:11px; font-weight:600; padding:8px 18px 2px 18px;}}
-QLabel#chip {{background:{c['chip_fondo']}; color:{c['chip_texto']}; border-radius:6px; padding:4px 10px; font-weight:600; font-size:12px;}}
+QLabel#chip {{background:{c['chip_fondo']}; color:{c['chip_texto']}; border-radius:6px; padding:4px 10px; font-weight:600; font-size:11px;}}
 QCheckBox, QRadioButton {{background:transparent; color:{c['texto']};}}
 QCheckBox::indicator {{width:16px; height:16px; border:2px solid #475569; border-radius:4px; background:{c['campo_fondo']};}}
 QCheckBox::indicator:checked {{background:{c['primario']}; border:2px solid {c['primario']};}}
-QPushButton {{background:{c['boton_fondo']}; color:{c['texto']}; border:1px solid {c['boton_borde']}; border-radius:7px; padding:10px 15px;}}
+QPushButton {{background:{c['boton_fondo']}; color:{c['texto']}; border:1px solid {c['boton_borde']}; border-radius:7px; padding:9px 10px;}}
 QPushButton:hover {{background:{c['boton_hover']}; border:1px solid {c['boton_hover_borde']};}}
 QPushButton:pressed {{background:{c['boton_pressed']};}}
 QPushButton:disabled {{color:{c['boton_disabled_texto']}; background:{c['boton_disabled_fondo']}; border:1px solid {c['boton_disabled_borde']};}}
@@ -392,7 +392,7 @@ QPushButton#danger {{background:{c['peligro']}; color:#ffffff; border:0; font-we
 QPushButton#danger:hover {{background:{c['peligro_hover']}; border:0;}}
 QPushButton#danger:pressed {{background:{c['peligro_pressed']}; border:0;}}
 QPushButton#danger:disabled {{background:{c['peligro_disabled_fondo']}; color:{c['peligro_disabled_texto']}; border:0;}}
-QPushButton#ghost {{background:transparent; border:1px solid {c['ghost_borde']}; color:{c['ghost_texto']}; padding:8px 12px;}}
+QPushButton#ghost {{background:transparent; border:1px solid {c['ghost_borde']}; color:{c['ghost_texto']}; padding:7px 8px;}}
 QPushButton#ghost:hover {{background:{c['ghost_hover_fondo']}; color:{c['ghost_hover_texto']}; border:1px solid {c['ghost_borde']};}}
 QPushButton#ghost:disabled {{color:{c['ghost_disabled_texto']}; background:transparent; border:1px solid {c['boton_disabled_borde']};}}
 QPushButton#nav {{text-align:left; border:0; background:transparent; padding:11px 16px; color:{c['nav_texto']}; border-radius:8px;}}
@@ -429,11 +429,11 @@ QFrame#lateral QLabel {{background:transparent; color:#c7d5f5;}}
 QFrame#lateral QLabel#lateral_marca {{color:#ffffff; font-size:17px; font-weight:700;}}
 QFrame#lateral QLabel#lateral_tenue {{color:#a9bbe6; font-size:11px; font-weight:500;}}
 QFrame#lateral QLabel#lateral_grupo {{color:#8ea3d6; font-size:10px; font-weight:700; padding:0 12px 4px 12px;}}
-QFrame#lateral QLabel#lateral_usuario {{color:#ffffff; font-size:12px; font-weight:600;}}
-QFrame#lateral QLabel#lateral_avatar {{background:#00b8e6; color:#ffffff; border-radius:17px; font-size:12px; font-weight:700;}}
+QFrame#lateral QLabel#lateral_usuario {{color:#ffffff; font-size:11px; font-weight:600;}}
+QFrame#lateral QLabel#lateral_avatar {{background:#00b8e6; color:#ffffff; border-radius:17px; font-size:11px; font-weight:700;}}
 QFrame#lateral QFrame#lateral_linea {{background:#1d3478; border:0;}}
 QFrame#lateral QFrame#lateral_tarjeta {{background:#132b6e; border:1px solid #1d3478; border-radius:10px;}}
-QFrame#lateral QLabel#lateral_punto {{font-size:13px;}}
+QFrame#lateral QLabel#lateral_punto {{font-size:12px;}}
 QFrame#lateral QPushButton#nav {{text-align:left; padding:9px 12px; font-weight:500; color:#c7d5f5; background:transparent; border:0; border-radius:8px;}}
 QFrame#lateral QPushButton#nav:hover {{background:#132b6e; color:#ffffff;}}
 QFrame#lateral QPushButton#nav:checked {{background:#2875e8; color:#ffffff; font-weight:600;}}
@@ -450,12 +450,12 @@ QPushButton#filtro:checked {{background:{c['nav_checked_fondo']}; color:{c['nav_
 QPushButton#enlace {{background:transparent; border:0; padding:6px 8px; color:#334155;}}
 QPushButton#enlace:hover {{background:{c['nav_hover_fondo']}; border:0;}}
 QPushButton#enlace:disabled {{background:transparent; border:0; color:{c['boton_disabled_texto']};}}
-QPushButton#variable {{border-radius:14px; padding:5px 12px;}}
+QPushButton#variable {{border-radius:14px; padding:4px 6px;}}
 QWidget#pagina_frases QLabel#titulo_editor {{font-size:18px; font-weight:700;}}
 QWidget#pagina_frases QLabel#estado_punto {{font-size:10px;}}
-QWidget#pagina_frases QLabel#estado_texto {{color:#334155; font-size:13px; font-weight:600;}}
-QWidget#pagina_frases QLabel#estado_lectura {{color:#475569; font-size:13px; font-weight:500;}}
-QLabel#pie_texto {{color:#334155; font-size:13px; font-weight:600;}}
+QWidget#pagina_frases QLabel#estado_texto {{color:#334155; font-size:12px; font-weight:600;}}
+QWidget#pagina_frases QLabel#estado_lectura {{color:#475569; font-size:12px; font-weight:500;}}
+QLabel#pie_texto {{color:#334155; font-size:12px; font-weight:600;}}
 QFrame#pie_separador {{background:#cbd5e1; border:0;}}
 QFrame#separador_editor {{background:{c['lista_borde_item']}; border:0;}}
 QFrame#barra_acciones {{background:{c['campo_fondo']}; border:1px solid {c['campo_borde']}; border-radius:9px;}}

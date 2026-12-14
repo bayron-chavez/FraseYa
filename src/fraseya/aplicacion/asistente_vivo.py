@@ -346,7 +346,7 @@ def crear_resultado_demo(frases: list[dict]) -> ResultadoVivo:
             {
                 'id': -1,
                 'titulo': 'Ejemplo · Disculpa por demora',
-                'abreviatura': '!demo1',
+                'abreviatura': 'demo1',
                 'categoria': 'Demo',
                 'origen': 'demo',
                 'contenido': (
@@ -357,7 +357,7 @@ def crear_resultado_demo(frases: list[dict]) -> ResultadoVivo:
             {
                 'id': -2,
                 'titulo': 'Ejemplo · Seguimiento directo',
-                'abreviatura': '!demo2',
+                'abreviatura': 'demo2',
                 'categoria': 'Demo',
                 'origen': 'demo',
                 'contenido': (
@@ -368,7 +368,7 @@ def crear_resultado_demo(frases: list[dict]) -> ResultadoVivo:
             {
                 'id': -3,
                 'titulo': 'Ejemplo · Derivación prioritaria',
-                'abreviatura': '!demo3',
+                'abreviatura': 'demo3',
                 'categoria': 'Demo',
                 'origen': 'demo',
                 'contenido': (

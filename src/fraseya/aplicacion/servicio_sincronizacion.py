@@ -14,6 +14,10 @@ class ResultadoSincronizacion:
     detalle: str
 
 
+# Tras un error (por ejemplo, sin internet) se vuelve a intentar pronto en vez de esperar todo el intervalo.
+ESPERAS_TRAS_ERROR = (30, 60, 120, 300)
+
+
 class ServicioSincronizacion:
     def __init__(self, repositorio, crear_lector,
                  al_actualizar=None, al_resultado=None, crear_repositorio_local=None,
@@ -124,6 +128,7 @@ class ServicioSincronizacion:
         self._despertar.set()
 
     def _ciclo(self):
+        fallos = 0
         while not self._parada.is_set():
             self._despertar.clear()
             try:
@@ -135,8 +140,11 @@ class ServicioSincronizacion:
                 break
             if self._al_resultado:
                 self._al_resultado(resultado)
+            fallos = fallos + 1 if resultado.estado == 'error' else 0
             with self._config:
                 segundos = self._intervalo * 60
+            if fallos:
+                segundos = min(segundos, ESPERAS_TRAS_ERROR[min(fallos, len(ESPERAS_TRAS_ERROR)) - 1])
             self._esperar(segundos)
 
     def detener(self):

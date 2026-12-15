@@ -38,3 +38,4 @@ def test_ctrl_numero_solo_actua_en_whatsapp():
     teclado._titulo_activo = lambda: 'WhatsApp'
     teclado._modificadores = lambda: frozenset({'ctrl', 'shift'})
     assert teclado._es_atajo_de_favorita(0) is False
+

@@ -88,3 +88,28 @@ class SincronizacionTests(unittest.TestCase):
                 servicio = ServicioSincronizacion(repo, lambda: self.lector)
                 self.assertEqual(servicio.sincronizar().estado, 'actualizada')
                 self.assertEqual(repo.obtener_frase(ident), antes)
+
+from unittest.mock import Mock
+from fraseya.infraestructura.repositorio_sqlite import RepositorioSQLite
+
+
+def test_sincronizacion_reintenta_pronto_tras_un_error_y_vuelve_al_intervalo(tmp_path):
+    from fraseya.aplicacion.servicio_sincronizacion import ServicioSincronizacion
+    from fraseya.infraestructura.supabase import ErrorSupabase
+
+    estados = iter([ErrorSupabase('No se pudo conectar a Supabase.')] * 3 + [None, None])
+    esperas = []
+    lector = Mock()
+    lector.identificador = 'supabase:https://x.supabase.co'
+
+    def leer_version():
+        valor = next(estados)
+        if valor is not None:
+            raise valor
+        return None
+    lector.leer_version.side_effect = leer_version
+    with RepositorioSQLite(tmp_path / 'sync.db') as repo:
+        servicio = ServicioSincronizacion(repo, crear_lector=lambda: lector, esperar=lambda s: (esperas.append(s), servicio._parada.set() if len(esperas) == 5 else None))
+        servicio.configurar(15)
+        servicio._ciclo()
+    assert esperas == [30, 60, 120, 900, 900]       # 3 errores seguidos, luego el intervalo normal

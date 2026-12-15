@@ -13,6 +13,7 @@ class FakeElement {
     this.innerText = innerText;
     this.parent = parent;
     this.children = [];
+    this.dataset = {};           // el contenido guarda aquí el rol detectado por posición
     if (parent) parent.children.push(this);
   }
 
@@ -124,6 +125,9 @@ test('extension_wsp/content.js ignora citas, respeta ventana reciente y agrupa r
   }
 
   const sandbox = {
+    window: {},
+    TextEncoder,
+    setInterval: () => 0,        // el sondeo cada 1,5 s no se ejecuta en la prueba
     HTMLElement: FakeElement,
     MutationObserver: FakeMutationObserver,
     WeakSet,
@@ -141,7 +145,8 @@ test('extension_wsp/content.js ignora citas, respeta ventana reciente y agrupa r
       addEventListener: () => {},
     },
     fetch: (url, init) => {
-      envios.push({ url, body: JSON.parse(init.body) });
+      // /registro (interacciones) tiene su propio flujo; aquí solo se comprueban los turnos de /mensaje.
+      if (url.endsWith('/mensaje')) envios.push({ url, body: JSON.parse(init.body) });
       return Promise.resolve({ ok: true });
     },
     setTimeout: (fn, ms) => {

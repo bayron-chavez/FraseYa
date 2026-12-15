@@ -527,7 +527,7 @@ class BarraFlotanteIA(_VentanaFlotanteBase):
                 border: 1px solid {p['chip_tema_borde']};
                 border-radius: 6px;
                 padding: 2px 6px;
-                font-size: 11px;
+                font-size: 10px;
                 font-weight: 600;
             }}
             QLabel#chip_animo {{
@@ -536,7 +536,7 @@ class BarraFlotanteIA(_VentanaFlotanteBase):
                 border: 1px solid {animo_bd};
                 border-radius: 6px;
                 padding: 2px 6px;
-                font-size: 11px;
+                font-size: 10px;
                 font-weight: 600;
             }}
             QLabel#chip_urgencia {{
@@ -545,7 +545,7 @@ class BarraFlotanteIA(_VentanaFlotanteBase):
                 border: 1px solid {urg_bd};
                 border-radius: 6px;
                 padding: 2px 6px;
-                font-size: 11px;
+                font-size: 10px;
                 font-weight: 600;
             }}
         ''')

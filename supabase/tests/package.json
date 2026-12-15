@@ -2,7 +2,7 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "test": "node --test ia.mjs extension_wsp.test.mjs",
+    "test": "node --test ia.mjs extension_wsp.test.mjs cuentas.mjs",
     "test:db": "node auditoria.mjs && node ia_permisos.mjs"
   },
   "devDependencies": {

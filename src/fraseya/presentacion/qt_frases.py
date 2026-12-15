@@ -1,6 +1,6 @@
 """Piezas de «Mis frases»: columna de categorías y filas de la lista."""
-from PySide6.QtCore import Qt, QByteArray, QEvent, QObject, QRect, QRectF, QSize
-from PySide6.QtGui import QColor, QFont, QFontMetrics, QIcon, QPainter, QPixmap
+from PySide6.QtCore import Qt, QByteArray, QEvent, QObject, QPointF, QRect, QRectF, QSize
+from PySide6.QtGui import QBrush, QColor, QFont, QFontMetrics, QIcon, QLinearGradient, QPainter, QPen, QPixmap, QPolygonF
 from PySide6.QtSvg import QSvgRenderer
 from PySide6.QtWidgets import (
     QAbstractButton, QAbstractItemView, QAbstractScrollArea, QApplication, QComboBox, QLineEdit,
@@ -31,6 +31,40 @@ def _pixmap(nombre, color, relleno):
     return pixmap
 
 
+def estrella(tam=16, llena=True):
+    """Estrella dorada con volumen (degradado y borde ámbar) o solo contorno gris si no es favorita."""
+    from math import cos, pi, sin
+    escala = 3                                    # se dibuja grande y se reduce: bordes suaves
+    lado = tam * escala
+    imagen = QPixmap(lado, lado)
+    imagen.fill(Qt.transparent)
+    pintor = QPainter(imagen)
+    pintor.setRenderHint(QPainter.Antialiasing)
+    centro, exterior = lado / 2, lado * 0.46
+    interior = exterior * 0.48
+    puntos = [QPointF(centro + (exterior if i % 2 == 0 else interior) * cos(-pi / 2 + i * pi / 5),
+                      centro * 1.04 + (exterior if i % 2 == 0 else interior) * sin(-pi / 2 + i * pi / 5)) for i in range(10)]
+    trazo = QPen(QColor('#d97706' if llena else '#94a3b8'), lado * (0.07 if llena else 0.08), Qt.SolidLine, Qt.RoundCap, Qt.RoundJoin)
+    if llena:
+        degradado = QLinearGradient(0, lado * 0.1, 0, lado * 0.95)
+        degradado.setColorAt(0, QColor('#fde047'))
+        degradado.setColorAt(1, QColor('#f59e0b'))
+        pintor.setBrush(QBrush(degradado))
+    else:
+        pintor.setBrush(Qt.NoBrush)
+    pintor.setPen(trazo)
+    pintor.drawPolygon(QPolygonF(puntos))
+    pintor.end()
+    return imagen.scaled(tam * 2, tam * 2, Qt.KeepAspectRatio, Qt.SmoothTransformation)
+
+
+def icono_estrella(llena=True, tam=16):
+    icono = QIcon()
+    icono.addPixmap(estrella(tam, llena), QIcon.Normal)
+    icono.addPixmap(estrella(tam, False), QIcon.Disabled)
+    return icono
+
+
 def poner_icono(boton, nombre, color='#0a1f5c', relleno='none'):
     icono = QIcon()
     icono.addPixmap(_pixmap(nombre, color, relleno), QIcon.Normal)
@@ -42,10 +76,8 @@ def poner_icono(boton, nombre, color='#0a1f5c', relleno='none'):
 def marcar_favorita(boton, es_favorita):
     boton.setText(' Favorita')
     boton.setToolTip('Quitar de favoritas' if es_favorita else 'Marcar como favorita')
-    if es_favorita:
-        poner_icono(boton, 'estrella', '#d98c00', '#fbbf24')
-    else:
-        poner_icono(boton, 'estrella')
+    boton.setIcon(icono_estrella(es_favorita))
+    boton.setIconSize(QSize(17, 17))
 
 
 def barra_acciones(botones):
@@ -197,8 +229,11 @@ class DelegadoFrase(QStyledItemDelegate):
             pintor.drawText(QRect(x + sangria, r.top() + y, disponible - sangria, alto),
                             Qt.AlignLeft | Qt.AlignVCenter, recortado)
 
-        titulo = ('★ ' if f.get('favorita') else '') + f['titulo']
-        linea(titulo, 12, 22, 13, QFont.Bold, '#0f172a', disponible=ancho - ancho_abr - 8)
+        sangria_titulo = 0
+        if f.get('favorita'):
+            pintor.drawPixmap(QRect(x, r.top() + 15, 16, 16), estrella(16))
+            sangria_titulo = 22
+        linea(f['titulo'], 12, 22, 13, QFont.Bold, '#0f172a', sangria=sangria_titulo, disponible=ancho - ancho_abr - 8)
         linea(f['contenido'].replace('\n', ' '), 37, 20, 12, QFont.Normal, '#475569')
         pintor.setPen(Qt.NoPen)
         pintor.setBrush(QColor(f.get('color') or COLOR_DEFECTO))

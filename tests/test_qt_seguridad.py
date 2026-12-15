@@ -48,8 +48,6 @@ def test_login_fallido_no_crea_sesion(app):
     d = AccesoQt(auth)
     d.clave.setText('clave-sintetica')
     d.iniciar()
-    d.sin_conexion()
-    auth.sin_conexion.assert_not_called()
     esperar(app, lambda: not d.ocupada)
     assert d.sesion is None and d.clave.text() == ''
     assert 'incorrectos' in d.aviso.text()

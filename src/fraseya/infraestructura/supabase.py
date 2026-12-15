@@ -62,6 +62,11 @@ def cargar_cliente(ruta):
         raise ErrorSupabase('Revisa la configuración local supabase.json.') from error
 
 
+# Funciones de borde que pueden tardar y devuelven un código corto de fallo.
+_FUNCIONES = ('/functions/v1/fraseya-ia', '/functions/v1/fraseya-cuentas')
+_RPC_CON_MENSAJE = ('/rest/v1/rpc/fraseya_cuenta', '/rest/v1/rpc/fraseya_solicitud')
+
+
 class ClienteSupabase:
     def __init__(self, url, clave, transporte=None, reloj=time.time):
         self.url, self.clave = validar_conexion(url, clave)
@@ -70,6 +75,7 @@ class ClienteSupabase:
         self._lock = RLock()
         self._access = self._refresh = None
         self._vence = 0
+        self._clave_temporal = False
         self.al_renovar = None
         self._abrir = build_opener(SinRedirecciones()).open
         self.limite_acceso = LimiteAcceso()
@@ -77,7 +83,7 @@ class ClienteSupabase:
     def _http(self, metodo, ruta, cuerpo, headers):
         solicitud = Request(self.url + ruta, data=cuerpo, headers=headers, method=metodo)
         try:
-            with self._abrir(solicitud, timeout=40 if ruta == '/functions/v1/fraseya-ia' else 10) as respuesta:
+            with self._abrir(solicitud, timeout=40 if ruta in _FUNCIONES else 10) as respuesta:
                 datos = respuesta.read(MAX_BYTES * 2 + 1)
                 if len(datos) > MAX_BYTES * 2:
                     raise ErrorSupabase('La respuesta del catálogo excede el tamaño permitido.')
@@ -86,7 +92,7 @@ class ClienteSupabase:
             # No mostrar cuerpos HTTP: pueden contener datos de cuentas o tokens.
             # Única excepción: el código corto de fallo que devuelve la función de IA.
             motivo = ''
-            if ruta == '/functions/v1/fraseya-ia':
+            if ruta in _FUNCIONES:
                 try:
                     valor = json.loads(error.read(2000)).get('motivo', '')
                     if isinstance(valor, str) and re.fullmatch(r'[A-Za-z0-9_]{1,40}', valor):
@@ -98,8 +104,18 @@ class ClienteSupabase:
                 403: 'Tu cuenta no tiene permisos para esta operación.',
                 404: 'Falta instalar el esquema de FraseYa en Supabase.',
                 429: 'Demasiados intentos. Espera antes de volver a iniciar sesión.',
-                409: 'Otro administrador publicó primero. Prepara nuevamente la publicación.'}
-            fallo = ErrorSupabase(mensajes.get(error.code, f'Supabase no está disponible (HTTP {error.code}).'), error.code)
+                409: 'Otro administrador publicó primero. Prepara nuevamente la publicación.',
+                422: 'Datos no válidos: la contraseña debe ser distinta de la actual y tener al menos 8 caracteres.'}
+            texto_fallo = mensajes.get(error.code, f'Supabase no está disponible (HTTP {error.code}).')
+            if error.code == 400 and ruta.startswith(_RPC_CON_MENSAJE):
+                # Los avisos que escribimos con «raise exception» (código P0001) sí se pueden mostrar.
+                try:
+                    cuerpo = json.loads(error.read(2000))
+                    if cuerpo.get('code') == 'P0001' and isinstance(cuerpo.get('message'), str):
+                        texto_fallo = cuerpo['message'][:200]
+                except (ValueError, OSError, AttributeError, TypeError):
+                    pass
+            fallo = ErrorSupabase(texto_fallo, error.code)
             fallo.motivo = motivo
             raise fallo from None
         except (URLError, TimeoutError, OSError):
@@ -138,6 +154,9 @@ class ClienteSupabase:
                 raise ValueError()
             self._access, self._refresh = access, refresh
             self._vence = self._reloj() + ttl
+            # La respuesta de entrada ya trae los datos del usuario: no hace falta otra consulta.
+            datos = respuesta.get('user', {}).get('user_metadata') if isinstance(respuesta.get('user'), dict) else None
+            self._clave_temporal = isinstance(datos, dict) and datos.get('cambiar_clave') is True
             # Supabase rota el token de renovación: hay que guardar siempre el último.
             if self.al_renovar:
                 self.al_renovar(refresh)
@@ -184,6 +203,16 @@ class ClienteSupabase:
             if self._refresh:
                 al_renovar(self._refresh)
 
+    def requiere_cambio_clave(self):
+        """True si la cuenta tiene una contraseña temporal que debe cambiarse (la pone un administrador)."""
+        return self._clave_temporal
+
+    def cambiar_clave(self, nueva):
+        if not isinstance(nueva, str) or not 8 <= len(nueva) <= 72:
+            raise ErrorSupabase('La contraseña debe tener entre 8 y 72 caracteres.')
+        self.solicitar('PUT', '/auth/v1/user', {'password': nueva, 'data': {'cambiar_clave': False}})
+        self._clave_temporal = False
+
     def perfil(self):
         filas = self.solicitar('POST', '/rest/v1/rpc/fraseya_perfil', {})
         if (not isinstance(filas, list) or len(filas) != 1 or not isinstance(filas[0], dict)
@@ -197,6 +226,7 @@ class ClienteSupabase:
         with self._lock:
             self._access = self._refresh = None
             self._vence = 0
+            self._clave_temporal = False
             self.al_renovar = None
 
 

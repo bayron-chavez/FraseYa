@@ -14,7 +14,6 @@ Asistente de escritorio para Windows que ayuda a un equipo de atención a respon
 | Catálogo compartido | Todo el equipo recibe las mismas frases aprobadas. |
 | Frases propias | Se guardan en el equipo, con categorías y favoritas. Se pueden importar desde Excel. |
 | Asistente IA en WhatsApp Web | Cuando el cliente escribe, un panel lateral propone hasta 3 respuestas editables. |
-| Trabajo sin conexión | Permite usar la última copia sincronizada. |
 
 ## Roles
 
@@ -27,6 +26,7 @@ Asistente de escritorio para Windows que ayuda a un equipo de atención a respon
 - Administra el catálogo compartido y las categorías.
 - Entrena el asistente: preguntas y respuestas, datos de la empresa y reglas de estilo.
 - Revisa las conversaciones en **Interacciones**.
+- Crea cuentas, aprueba solicitudes y restablece contraseñas en **Cuentas**.
 
 ## Requisitos
 

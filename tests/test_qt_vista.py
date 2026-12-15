@@ -201,7 +201,7 @@ def test_interfaz_siempre_en_tema_claro_sin_control_para_cambiarlo(app, tmp_path
         assert not hasattr(v, 'btn_tema')
         assert not hasattr(v.panel_ajustes, 'tema')
         assert app.styleSheet() == ESTILO
-        assert v.styleSheet() == ESTILO
+        assert v.styleSheet() in ('', ESTILO)   # la hoja ya está puesta en toda la aplicación
 
         v.ajustes()
         v.panel_ajustes.restablecer()

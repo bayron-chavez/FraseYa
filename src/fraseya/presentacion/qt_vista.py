@@ -15,6 +15,7 @@ from . import qt_desplegables, qt_lateral
 from .qt_scroll import DesplazamientoSuave
 from .qt_ficha import BurbujaChat, FichaFrase, VALORES_EJEMPLO, tarjeta
 from .qt_moderacion import PanelModeracion
+from .qt_cuentas import PanelCuentas
 from .qt_favoritas import PanelFavoritas
 from .qt_interacciones import PanelInteracciones
 from .qt_asistente import PanelAsistente
@@ -45,7 +46,10 @@ class VentanaQt(QMainWindow):
         self.demostracion = demostracion
         self.seleccion = None
         self.nav_moderacion = None
+        self.nav_cuentas = None
         self._insignia_moderacion = None
+        self._insignia_cuentas = None
+        self.panel_cuentas = None
         self._modo_nueva = False
         self._previa = None
         self.autenticacion, self.sesion = autenticacion, sesion
@@ -120,6 +124,12 @@ class VentanaQt(QMainWindow):
                 self._insignia_moderacion.setAlignment(Qt.AlignCenter)
                 self._insignia_moderacion.setFixedHeight(22)
                 self._insignia_moderacion.hide()
+                self.nav_cuentas = self._agregar_nav(nav, 'cuentas', 'Cuentas', self.cuentas)
+                self._insignia_cuentas = QLabel('', self.nav_cuentas)
+                self._insignia_cuentas.setStyleSheet(self._insignia_moderacion.styleSheet())
+                self._insignia_cuentas.setAlignment(Qt.AlignCenter)
+                self._insignia_cuentas.setFixedHeight(22)
+                self._insignia_cuentas.hide()
 
         nav.addStretch()
         if demostracion:
@@ -284,14 +294,21 @@ class VentanaQt(QMainWindow):
                     ConsultaInteracciones(self.autenticacion.cliente), trabajos=self.trabajos, parent=self)
                 self._registrar_pagina('interacciones', self.panel_interacciones)
 
+                from fraseya.aplicacion.cuentas import ServicioCuentas
+                self.panel_cuentas = PanelCuentas(
+                    ServicioCuentas(self.autenticacion.cliente), trabajos=self.trabajos,
+                    al_contar=self.mostrar_pendientes_cuentas, mi_correo=self.sesion.usuario, parent=self)
+                self._registrar_pagina('cuentas', self.panel_cuentas)
+
 
         QShortcut(QKeySequence('Ctrl+K'), self, activated=self._enfocar_busqueda)
         QShortcut(QKeySequence(Qt.Key_Escape), self, activated=self._escape)
         self._filtro_clic = DeseleccionarAlHacerClic(self, self.lista, self._zona_editor, self.deseleccionar)
         QApplication.instance().installEventFilter(self._filtro_clic)
+        # La hoja de estilo ya suele estar puesta al arrancar: repetirla tarda casi un segundo.
         qss = hoja_estilo(self.tema_actual)
-        QApplication.instance().setStyleSheet(qss)
-        self.setStyleSheet(qss)
+        if QApplication.instance().styleSheet() != qss:
+            QApplication.instance().setStyleSheet(qss)
         self.categorias()
         self.cambiar_vista(False)
 
@@ -1164,17 +1181,30 @@ class VentanaQt(QMainWindow):
         self.mostrar_pagina('interacciones')
         self.panel_interacciones.recargar()
 
-    def mostrar_pendientes_moderacion(self, cantidad):
-        """Contador rojo junto a «Moderación» en el menú."""
-        if self._insignia_moderacion is None:
+    def cuentas(self):
+        if self.panel_cuentas is None:
             return
-        self._insignia_moderacion.setVisible(cantidad > 0)
+        self.ocultar_aviso()
+        self.mostrar_pagina('cuentas')
+        self.panel_cuentas.recargar()
+
+    @staticmethod
+    def _poner_insignia(insignia, boton, cantidad):
+        if insignia is None:
+            return
+        insignia.setVisible(cantidad > 0)
         if cantidad > 0:
-            self._insignia_moderacion.setText(str(cantidad) if cantidad < 100 else '99+')
-            self._insignia_moderacion.setFixedWidth(22 if cantidad < 100 else 32)
-            b = self.nav_moderacion
-            self._insignia_moderacion.move(max(b.width() - self._insignia_moderacion.width() - 14, 0),
-                                           (b.height() - self._insignia_moderacion.height()) // 2)
+            insignia.setText(str(cantidad) if cantidad < 100 else '99+')
+            insignia.setFixedWidth(22 if cantidad < 100 else 32)
+            insignia.move(max(boton.width() - insignia.width() - 14, 0), (boton.height() - insignia.height()) // 2)
+
+    def mostrar_pendientes_moderacion(self, cantidad):
+        """Contador junto a «Moderación» en el menú."""
+        self._poner_insignia(self._insignia_moderacion, self.nav_moderacion, cantidad)
+
+    def mostrar_pendientes_cuentas(self, cantidad):
+        """Contador de solicitudes de cuenta junto a «Cuentas»."""
+        self._poner_insignia(self._insignia_cuentas, self.nav_cuentas, cantidad)
 
     def categorias_admin(self):
         if self.panel_categorias is None:

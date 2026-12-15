@@ -10,6 +10,7 @@
    - `202610160009_conocimiento_ia.sql`
    - `202610170010_reglas_ia.sql` (reglas de estilo del asistente)
    - `202610180011_registro_permanente.sql` (el registro de interacciones queda siempre activo)
+   - `202610190012_cuentas.sql` (solicitudes de cuenta y administración de cuentas)
 2. En **Edge Functions → Secrets** debe existir `GEMINI_API_KEY`. Nunca la suba al repositorio.
 3. Despliegue la función de IA (cambie `TU_PROJECT_REF`):
 
@@ -19,6 +20,12 @@ npx supabase login
 
 ```powershell
 npx supabase functions deploy fraseya-ia --project-ref TU_PROJECT_REF
+```
+
+4. Despliegue también la función de cuentas. Usa la clave de servicio que Supabase ya pone a sus funciones: no hay que pegarla en ningún lado.
+
+```powershell
+npx supabase functions deploy fraseya-cuentas --project-ref TU_PROJECT_REF
 ```
 
 ## En cada equipo

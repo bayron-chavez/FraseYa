@@ -18,6 +18,15 @@ union all select 'Anon no publica',
     not has_function_privilege('anon','public.fraseya_publicar(bigint,text,jsonb)','EXECUTE')
 union all select 'Usuario no llama trigger interno',
     not has_function_privilege('authenticated','public.fraseya_alta_perfil()','EXECUTE')
+union all select 'Anon solo puede pedir una cuenta',
+    has_function_privilege('anon','public.fraseya_solicitud_crear(text,text)','EXECUTE')
+    and not has_function_privilege('anon','public.fraseya_cuentas_listar()','EXECUTE')
+    and not has_function_privilege('anon','public.fraseya_cuenta_actualizar(uuid,text,boolean)','EXECUTE')
+    and not has_function_privilege('anon','public.fraseya_solicitudes_listar()','EXECUTE')
+    and not has_function_privilege('anon','public.fraseya_solicitud_resolver(uuid,boolean,text)','EXECUTE')
+union all select 'Nadie lee las solicitudes directamente',
+    not has_table_privilege('anon','public.fraseya_solicitudes','SELECT')
+    and not has_table_privilege('authenticated','public.fraseya_solicitudes','SELECT')
 union all select 'Restricción de miembros activos', exists(
     select 1 from pg_policies where schemaname='public' and tablename='fraseya_catalogo'
     and policyname='solo_miembros_activos' and permissive='RESTRICTIVE');

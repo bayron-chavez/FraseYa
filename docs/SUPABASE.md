@@ -39,9 +39,8 @@ No se migran ni borran automáticamente bases de cuentas anteriores del equipo.
 La copia SQLite no está cifrada ni separada por correo; proteger la cuenta de
 Windows y no compartir su perfil entre personas que requieran datos aislados.
 
-Trabajar sin conexión abre la copia local sin autenticar contra el servidor.
-No permite publicar o sincronizar. No puede descargar datos nuevos mientras
-Supabase no esté disponible. Contraseñas y tokens remotos permanecen en memoria.
+Para entrar hay que iniciar sesión contra el servidor: no existe modo sin conexión.
+Contraseñas y tokens remotos permanecen en memoria.
 
 ## Alcance
 
@@ -121,3 +120,22 @@ lo dice y no propone nada. El usuario revisa y envía.
 
 Límite actual: 5 consultas por minuto y 50 al día por usuario. Cada consulta envía a Gemini los mensajes
 recientes del chat (con teléfonos, tarjetas y claves ocultos) y el perfil de empresa.
+
+## Cuentas y solicitudes de cuenta
+
+La pantalla **Cuentas** (solo administradores) lista a las personas del equipo, permite cambiar su rol, suspender
+o reactivar su acceso, y atiende las solicitudes que llegan desde «Pedir una cuenta» en el inicio de sesión.
+
+1. Ejecute UNA vez en el SQL Editor `supabase/migrations/202610190012_cuentas.sql`.
+2. Despliegue la función: `npx supabase functions deploy fraseya-cuentas --project-ref TU_PROJECT_REF`.
+   Es la única pieza que usa la clave de servicio (`SUPABASE_SERVICE_ROLE_KEY`, que Supabase inyecta sola). La app nunca la ve.
+3. Pruebe: cree una cuenta de prueba desde **Cuentas → Nueva cuenta** y entre con ella.
+
+Cómo funciona: al crear una cuenta o restablecerla, la función genera una contraseña temporal que se muestra una sola
+vez al administrador. La cuenta queda marcada para cambiarla; al entrar, la persona debe crear la suya antes de usar la app.
+
+Seguridad:
+- Pedir una cuenta es la única función que puede ejecutar alguien sin sesión (`anon`). Responde igual exista o no el correo,
+  acepta una sola solicitud pendiente por correo y se detiene en 200 pendientes. Revise y rechace lo que no reconozca.
+- Nadie puede cambiar su propia cuenta desde esta pantalla ni dejar el equipo sin administrador activo.
+- La contraseña temporal no se guarda en ninguna tabla; si se pierde, se restablece.

@@ -7,6 +7,7 @@ from PySide6.QtWidgets import (
 )
 
 from fraseya.aplicacion.buscador import buscar as buscar_frases
+from .qt_frases import estrella
 from .qt_moderacion import _texto
 
 _TARJETAS = 3
@@ -39,9 +40,8 @@ class _Fila(QStyledItemDelegate):
         fuente.setBold(True)
         p.setFont(fuente)
         if f.get('favorita'):
-            p.setPen(QColor('#f59e0b'))
-            p.drawText(interior, Qt.AlignLeft | Qt.AlignVCenter, '★')
-            interior.setLeft(interior.left() + 20)
+            p.drawPixmap(QRect(interior.left(), interior.top() + (interior.height() - 16) // 2, 16, 16), estrella(16))
+            interior.setLeft(interior.left() + 24)
         p.setPen(QColor('#0f172a'))
         titulo = p.fontMetrics().elidedText(f['titulo'], Qt.ElideRight, interior.width() - ancho - 16)
         p.drawText(interior, Qt.AlignLeft | Qt.AlignVCenter, titulo)

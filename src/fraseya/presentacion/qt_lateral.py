@@ -22,6 +22,7 @@ _ICONOS = {
     'publicar': '<path d="M12 3L3 8l9 5 9-5z"/><path d="M3 13l9 5 9-5"/>',
     'moderacion': '<path d="M12 3l8 3v6c0 4.5-3.2 8-8 9-4.8-1-8-4.5-8-9V6z"/><path d="M9 12l2 2 4-4"/>',
     'interacciones': '<path d="M14 9a2 2 0 0 1-2 2H7l-4 3V5a2 2 0 0 1 2-2h7a2 2 0 0 1 2 2z"/><path d="M18 9h1a2 2 0 0 1 2 2v9l-4-3h-5a2 2 0 0 1-2-2v-1"/>',
+    'cuentas': '<circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.6-3.6 3.2-5.5 6.5-5.5s5.9 1.9 6.5 5.5"/><path d="M18 8v6M15 11h6"/>',
     'categorias': '<path d="M3 11V4a1 1 0 0 1 1-1h7l10 10-8 8z"/><circle cx="8" cy="8" r="1.5"/>',
     'configuracion': '<path d="M4 7h10M18 7h2M4 17h4M12 17h8"/><circle cx="16" cy="7" r="2.5"/>'
                      '<circle cx="10" cy="17" r="2.5"/>',

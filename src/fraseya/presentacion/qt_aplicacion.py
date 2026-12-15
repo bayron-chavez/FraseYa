@@ -24,7 +24,7 @@ from fraseya.aplicacion.servicio_sincronizacion import ServicioSincronizacion
 from fraseya.aplicacion.sesion import registrar_ultimo_perfil, ruta_bd_sesion
 from .identidad import recurso
 from .qt_anfitrion import VentanaUnica
-from .qt_dialogos import AccesoQt, configurar_conexion
+from .qt_dialogos import AccesoQt, CambiarClaveQt, configurar_conexion
 from .qt_flotante import ControladorFlotanteQt
 from .qt_temas import hoja_estilo
 from .qt_vista import VentanaQt
@@ -594,6 +594,8 @@ def _ejecutar_sesion(app, auth, sesion, ruta_usuario, con_teclado, anfitrion):
             if es_admin:
                 if ventana.panel_moderacion is not None:
                     ventana.panel_moderacion.contar_pendientes()
+                if ventana.panel_cuentas is not None and ventana._pagina_actual != 'cuentas':
+                    ventana.panel_cuentas.recargar()
                 return
             if moderacion is None or moderacion_en_curso:
                 return
@@ -627,6 +629,8 @@ def _ejecutar_sesion(app, auth, sesion, ruta_usuario, con_teclado, anfitrion):
         if sesion.token != 'offline':
             temporizador_moderacion.start(60_000)
             QTimer.singleShot(1500, sincronizar_moderacion)
+            if es_admin and ventana.panel_cuentas is not None:
+                QTimer.singleShot(2500, ventana.panel_cuentas.recargar)
 
         def configurar_ajustes(a):
             servicio.configurar(a.intervalo_sincronizacion_min)
@@ -800,6 +804,18 @@ def abrir(ruta, con_teclado=True, configurar=False):
                 elif sesion.token != 'offline':
                     almacen.borrar()
                     datos_acceso.borrar()
+            if sesion.token != 'offline' and auth.cliente.requiere_cambio_clave() is True:
+                # Contraseña temporal que puso un administrador: se cambia antes de usar la aplicación.
+                cambio = CambiarClaveQt(auth.cliente)
+                if anfitrion.pedir_acceso(cambio) != QDialog.Accepted:
+                    almacen.borrar()
+                    datos_acceso.borrar()
+                    auth.salir(sesion)
+                    recordada = False
+                    sesion = None
+                    continue
+                datos_acceso.borrar()     # ahí quedaba la contraseña temporal
+                acceso = cambio
             auth.validar(sesion)
             registrar_ultimo_perfil(ruta, sesion)
             ruta_usuario = ruta_bd_sesion(ruta, sesion)

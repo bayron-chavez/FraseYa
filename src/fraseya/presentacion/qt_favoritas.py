@@ -5,6 +5,7 @@ from PySide6.QtWidgets import (
     QApplication, QFrame, QHBoxLayout, QScrollArea, QSizePolicy, QVBoxLayout, QWidget,
 )
 
+from .qt_frases import icono_estrella
 from .qt_moderacion import _texto
 from .qt_paneles import QLabel, boton
 
@@ -141,7 +142,8 @@ class PanelFavoritas(QWidget):
         self.pintar()
 
     def _quitar(self, f):
-        boton_quitar = boton('★', lambda *_: self._al_quitar(f), estilo='ghost')
+        boton_quitar = boton('', lambda *_: self._al_quitar(f), estilo='ghost')
+        boton_quitar.setIcon(icono_estrella(True, 16))
         boton_quitar.setToolTip('Quitar de favoritas')
         return boton_quitar
 

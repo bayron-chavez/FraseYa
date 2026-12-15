@@ -16,7 +16,7 @@ def test_acceso_y_aplicacion_usan_la_misma_ventana():
 
     def entrar():
         visto['dentro'] = acceso.window() is anfitrion and anfitrion.isVisible()
-        acceso.sin_conexion()
+        acceso.accept()
 
     QTimer.singleShot(50, entrar)
     assert anfitrion.pedir_acceso(acceso) == QDialog.Accepted

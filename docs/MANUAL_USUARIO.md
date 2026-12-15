@@ -98,7 +98,7 @@ se continúa con las válidas. Los usuarios deben usar categorías existentes; e
 administrador puede crear las que falten. No se publica automáticamente.
 Límites: 10 MB de archivo, 50 MB descomprimidos y 10.000 filas de datos.
 
-## Sincronizar y trabajar sin conexión
+## Sincronizar
 
 FraseYa comprueba el catálogo al abrir y según el intervalo de Configuración.
 El botón de sincronizar del panel lateral pide una comprobación adicional. La ventana muestra la
@@ -106,12 +106,8 @@ versión instalada, la última comprobación y el resultado. Si una abreviatura
 propia coincide con una compartida, renombra la propia: se rechaza la actualización
 completa y se conserva la versión anterior.
 
-«Trabajar sin conexión» abre la copia local del último perfil conectado en
-ese equipo (conservando tu catálogo sincronizado y tus frases propias) y desactiva
-las peticiones periódicas. Puedes buscar, expandir y gestionar frases propias. No
-puedes publicar ni crear categorías de administrador sin validar el rol en el servidor.
-Esas operaciones centrales requieren conexión. Usa perfiles separados de Windows si
-compartes el equipo: la copia local no está cifrada.
+FraseYa requiere conexión para iniciar sesión: ya no hay modo sin conexión. Usa
+perfiles separados de Windows si compartes el equipo: la copia local no está cifrada.
 
 El icono en la bandeja del sistema permite abrir la ventana, sincronizar, ocultar la
 ventana o salir de FraseYa. El estado de sincronización y de conexión se muestra en la

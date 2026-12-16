@@ -23,7 +23,7 @@ def test_sin_nada_guardado_se_usan_los_valores_predeterminados(config):
     assert config.leer() == Ajustes()
     a = config.leer()
     assert (a.tecla_confirmacion, a.atajo_buscador, a.velocidad_ms) == ('tab', 'ctrl+alt+espacio', 20)
-    assert a.intervalo_sincronizacion_min == 15
+    assert a.intervalo_sincronizacion_min == 1
 
 
 def test_guardar_y_leer_devuelve_los_valores_con_su_tipo(config):

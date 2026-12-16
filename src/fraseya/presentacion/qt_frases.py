@@ -124,10 +124,10 @@ class PieEstado(QWidget):
     def text(self):
         return self._texto
 
-    def mostrar_recuento(self, total, propias, compartidas, extra=None):
-        partes = [f'{total} {"frase" if total == 1 else "frases"}',
-                  f'{propias} {"propia" if propias == 1 else "propias"}',
-                  f'{compartidas} {"compartida" if compartidas == 1 else "compartidas"}']
+    def mostrar_recuento(self, total, en_revision=0, extra=None):
+        partes = [f'{total} {"frase" if total == 1 else "frases"}']
+        if en_revision:
+            partes.append(f'{en_revision} en revisión')
         self.mostrar(partes + ([extra] if extra else []))
 
     def mostrar(self, partes):
@@ -146,8 +146,8 @@ class PieEstado(QWidget):
 class EstadoEditor(QWidget):
     """Línea de estado bajo el título: punto de color, origen y, si aplica, solo lectura."""
     _TIPOS = {
-        'propia': ('#10b981', 'Frase propia'),
-        'compartida': ('#2875e8', 'Compartida por el equipo'),
+        'propia': ('#10b981', 'Frase del equipo'),
+        'compartida': ('#2875e8', 'Frase del equipo'),
         'nueva': ('#f59e0b', 'Sin guardar'),
         'pendiente': ('#f59e0b', 'En revisión · no disponible'),
         'rechazada': ('#ef4444', 'Rechazada'),
@@ -248,6 +248,10 @@ class DelegadoFrase(QStyledItemDelegate):
         pintor.restore()
 
 
+# Filtros ocultos que aparecen solos: nombre del filtro -> estado de moderación de la frase propia.
+ESTADOS_ATENCION = {'En revisión': 'pendiente', 'Cambios solicitados': 'cambios', 'Rechazadas': 'rechazada'}
+
+
 class ColumnaFiltros(QFrame):
     """Categorías con su cantidad y origen; controla los filtros de la lista."""
 
@@ -272,10 +276,15 @@ class ColumnaFiltros(QFrame):
         self._categorias.setSpacing(2)
         self._layout.addLayout(self._categorias)
         self._layout.addSpacing(14)
-        self._layout.addWidget(self._grupo('ORIGEN'))
+        # Todas las frases son del equipo; solo se separan las propias que siguen en el proceso de revisión.
+        # Este grupo aparece únicamente cuando hay alguna.
+        self._titulo_envios = self._grupo('MIS ENVÍOS')
+        self._titulo_envios.hide()
+        self._layout.addWidget(self._titulo_envios)
         self.origenes = {}
-        for nombre in ('Propias', 'Compartidas'):
+        for nombre in ESTADOS_ATENCION:
             self.origenes[nombre] = self._boton(nombre, lambda n=nombre: self._al_origen(n))
+            self.origenes[nombre].hide()
             self._layout.addWidget(self.origenes[nombre])
         self._layout.addStretch()
         zona.setWidget(cuerpo)
@@ -296,8 +305,9 @@ class ColumnaFiltros(QFrame):
         b.clicked.connect(lambda _=False: accion())
         return b
 
-    def actualizar(self, cantidades, total, elegida, origen):
-        """cantidades: {categoría: número}. elegida es None cuando se ven todas."""
+    def actualizar(self, cantidades, total, elegida, origen, atencion=None):
+        """cantidades: {categoría: número}. elegida es None cuando se ven todas.
+        atencion: {'Cambios solicitados': n, 'Rechazadas': n}; cada una se muestra solo si n > 0."""
         while self._categorias.count():
             anterior = self._categorias.takeAt(0).widget()
             anterior.hide()
@@ -313,6 +323,12 @@ class ColumnaFiltros(QFrame):
             self.categorias[nombre] = b
         for nombre, b in self.origenes.items():
             b.setChecked(nombre == origen)
+        for nombre in ESTADOS_ATENCION:
+            numero = (atencion or {}).get(nombre, 0)
+            b = self.origenes[nombre]
+            b.setText(f'{nombre}   ({numero})')
+            b.setVisible(numero > 0)
+        self._titulo_envios.setVisible(any((atencion or {}).get(n, 0) > 0 for n in ESTADOS_ATENCION))
 
 
 class DeseleccionarAlHacerClic(QObject):

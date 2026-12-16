@@ -139,3 +139,11 @@ Seguridad:
   acepta una sola solicitud pendiente por correo y se detiene en 200 pendientes. Revise y rechace lo que no reconozca.
 - Nadie puede cambiar su propia cuenta desde esta pantalla ni dejar el equipo sin administrador activo.
 - La contraseña temporal no se guarda en ninguna tabla; si se pierde, se restablece.
+
+## Corrección de la bandeja de Moderación
+
+Si la bandeja de Moderación sale vacía y abajo dice «Solicitud rechazada; revisa tus datos o la versión del catálogo», ejecute UNA vez en el SQL Editor `supabase/migrations/202612160013_corregir_listar_propuestas.sql`. La función `fraseya_propuestas_listar` fallaba siempre con «column reference "id" is ambiguous» (42702); la migración solo reemplaza esa función y no toca datos ni cuentas.
+
+## Recuperar las frases propias en otro equipo
+
+Ejecute UNA vez en el SQL Editor `supabase/migrations/202612160014_mis_propuestas_con_contenido.sql`. `fraseya_mis_propuestas` pasa a devolver también el título, la abreviatura, el contenido y la categoría, y la aplicación recupera las frases en revisión, con cambios pedidos o rechazadas que el equipo no tenga (otro equipo, reinstalación). No recupera lo aprobado ni lo que la persona eliminó. Las versiones anteriores de la aplicación siguen funcionando.

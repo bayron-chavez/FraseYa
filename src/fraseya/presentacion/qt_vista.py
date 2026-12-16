@@ -19,13 +19,13 @@ from .qt_cuentas import PanelCuentas
 from .qt_favoritas import PanelFavoritas
 from .qt_interacciones import PanelInteracciones
 from .qt_asistente import PanelAsistente
-from .qt_extension import DialogoExtension
+from .qt_extension import DialogoExtension, extension_instalada
 from .qt_catalogo import PanelCatalogo
 from .qt_catalogo_admin import PanelCatalogoAdmin
 from .qt_transiciones import aparecer
 from .identidad import recurso
 from .qt_frases import (
-    ColumnaFiltros, DelegadoFrase, DeseleccionarAlHacerClic, barra_acciones, EstadoEditor, PieEstado, marcar_favorita, poner_icono,
+    ESTADOS_ATENCION, ColumnaFiltros, DelegadoFrase, DeseleccionarAlHacerClic, barra_acciones, EstadoEditor, PieEstado, marcar_favorita, poner_icono,
 )
 from .qt_paneles import (
     boton, EtiquetaSegura, EtiquetaSegura as QLabel, Trabajos,
@@ -33,6 +33,10 @@ from .qt_paneles import (
     PanelVariables,
 )
 from .qt_temas import ESTILO, ESTILO_OSCURO, hoja_estilo, paleta
+
+# «Importar Excel» está bloqueada por ahora: el botón se ve en el menú pero no se puede abrir.
+# Poner en True para habilitarla de nuevo.
+IMPORTACION_EXCEL_HABILITADA = False
 
 
 class VentanaQt(QMainWindow):
@@ -105,6 +109,13 @@ class VentanaQt(QMainWindow):
 
         grupo('BIBLIOTECA')
         self.nav_frases = self._agregar_nav(nav, 'frases', 'Mis frases', lambda: self.cambiar_vista(False))
+        # Avisa al usuario de frases propias a las que un administrador pidió cambios o rechazó.
+        self._insignia_frases = QLabel('', self.nav_frases)
+        self._insignia_frases.setStyleSheet('background:#f59e0b; color:#ffffff; border-radius:11px;'
+                                            ' font-size:11px; font-weight:800; padding:0;')
+        self._insignia_frases.setAlignment(Qt.AlignCenter)
+        self._insignia_frases.setFixedHeight(22)
+        self._insignia_frases.hide()
         self.nav_favoritas = self._agregar_nav(nav, 'favoritas', 'Favoritas', lambda: self.cambiar_vista(True))
 
         if not demostracion:
@@ -112,6 +123,10 @@ class VentanaQt(QMainWindow):
             self.nav_ia = self._agregar_nav(nav, 'ia', 'Asistente IA', self.abrir_ia)
             self.nav_ia.setEnabled(online)
             self.nav_importar = self._agregar_nav(nav, 'importar', 'Importar Excel', self.importar_excel)
+            if not IMPORTACION_EXCEL_HABILITADA:
+                # Visible pero bloqueada: se deja ver en el menú sin poder abrirla.
+                self.nav_importar.setEnabled(False)
+                self.nav_importar.setToolTip('Función no disponible por ahora.')
 
             if es_admin:
                 grupo('ADMINISTRACIÓN')
@@ -288,7 +303,10 @@ class VentanaQt(QMainWindow):
                 from fraseya.aplicacion.moderacion import BandejaModeracion
                 self.panel_moderacion = PanelModeracion(
                     BandejaModeracion(self.autenticacion.cliente),
-                    trabajos=self.trabajos, al_contar=self.mostrar_pendientes_moderacion, repo=self.gestion.repo, parent=self)
+                    trabajos=self.trabajos, al_contar=self.mostrar_pendientes_moderacion, repo=self.gestion.repo,
+                    publicador=self.panel_catalogo_admin.servicio if self.panel_catalogo_admin is not None else None,
+                    abreviaturas_compartidas=self._abreviaturas_compartidas, color_categoria=self._color_categoria,
+                    parent=self)
                 self._registrar_pagina('moderacion', self.panel_moderacion)
 
                 from fraseya.aplicacion.interacciones import ConsultaInteracciones
@@ -331,28 +349,9 @@ class VentanaQt(QMainWindow):
         if self.al_probar_vivo is not None:
             self.al_probar_vivo()
             return
-        from fraseya.aplicacion.asistente_vivo import ServicioAsistenteVivo
-        from .qt_flotante import ControladorFlotanteQt
-
-        if self._controlador_vivo_demo is None:
-            def _usar_demo(_frase, texto):
-                QApplication.clipboard().setText(texto)
-                self._controlador_vivo_demo.mostrar_aviso('Copiada al portapapeles. Revísala antes de enviar.')
-                self.estado.setText('Sugerencia copiada al portapapeles. Revísala antes de enviarla.')
-
-            self._controlador_vivo_demo = ControladorFlotanteQt(
-                parent=self,
-                tema=self.tema_actual,
-                al_usar=_usar_demo,
-                al_toggle_activo=self._manejar_toggle_vivo,
-                al_analizar_portapapeles=self._manejar_analizar_portapapeles,
-            )
-        resultado = ServicioAsistenteVivo.crear_resultado_demo(self.gestion.listar())
-        self._controlador_vivo_demo.mostrar_sugerencias(resultado)
+        # Sin barra flotante no hay vista previa local: las sugerencias salen en la extensión de WhatsApp Web.
         if self.panel_ia is not None:
-            self.panel_ia.estado_vivo.setText(
-                'Vista previa abierta: prueba «Usar», «Editar» o descartar cada tarjeta flotante.'
-            )
+            self.panel_ia.estado_vivo.setText('Las sugerencias salen en el panel de la extensión, dentro de WhatsApp Web.')
 
     def _manejar_analizar_portapapeles(self):
         if self.al_analizar_portapapeles is not None:
@@ -446,7 +445,7 @@ class VentanaQt(QMainWindow):
 
         # Estado de los filtros; se manejan desde la columna de la izquierda.
         self.filtro = QComboBox(pagina)
-        self.filtro.addItems(['Todas', 'Propias', 'Compartidas'])
+        self.filtro.addItems(['Todas', *ESTADOS_ATENCION])
         self.filtro.currentIndexChanged.connect(self.refrescar)
         self.filtro.hide()
         self.filtro_categoria = QComboBox(pagina)
@@ -722,6 +721,7 @@ class VentanaQt(QMainWindow):
             self.panel_favoritas.setFocus()
 
     def refrescar(self, *_):
+        self.actualizar_insignia_frases()
         self._ocultar_confirmaciones_editor()
         ident = self.seleccion['id'] if self.seleccion else None
         self.lista.blockSignals(True)
@@ -730,12 +730,20 @@ class VentanaQt(QMainWindow):
         filtro = self.filtro.currentText()
         categoria_filtro = self.filtro_categoria.currentText() if self.filtro_categoria.currentIndex() > 0 else None
         frases = self.gestion.listar()
+        atencion = {nombre: sum(1 for f in frases if f['origen'] == 'propia' and f.get('estado_moderacion') == estado)
+                    for nombre, estado in ESTADOS_ATENCION.items()}
+        if filtro in ESTADOS_ATENCION and not atencion[filtro]:
+            # Ya no queda nada en esa lista (la corrigió o se aprobó): vuelve a verse todo.
+            filtro = 'Todas'
+            self.filtro.blockSignals(True)
+            self.filtro.setCurrentText('Todas')
+            self.filtro.blockSignals(False)
         visibles = [f for f in frases if not self.favoritas or f.get('favorita')]
         cantidades = {c['nombre']: 0 for c in self.gestion.repo.listar_categorias()}
         for f in visibles:
             nombre = f.get('categoria', 'General')
             cantidades[nombre] = cantidades.get(nombre, 0) + 1
-        self.columna_filtros.actualizar(cantidades, len(visibles), categoria_filtro, filtro)
+        self.columna_filtros.actualizar(cantidades, len(visibles), categoria_filtro, filtro, atencion)
         if consulta:
             frases = buscar_frases(frases, consulta)
         for f in frases:
@@ -744,21 +752,22 @@ class VentanaQt(QMainWindow):
                 continue
             if categoria_filtro is not None and f.get('categoria') != categoria_filtro:
                 continue
-            if filtro == 'Propias' and f['origen'] != 'propia' or filtro == 'Compartidas' and f['origen'] != 'compartida':
+            if filtro in ESTADOS_ATENCION and not (f['origen'] == 'propia'
+                                                   and f.get('estado_moderacion') == ESTADOS_ATENCION[filtro]):
                 continue
             item = QListWidgetItem(
                 ('[Favorita]  ' if favorita else '') + f['titulo'] + '\n'
                 + f['contenido'].replace('\n', ' ')[:65] + '…\n'
-                + f['abreviatura'] + '   ·   ' + f.get('categoria', 'General') + '   ·   ' + f['origen'].capitalize()
+                + f['abreviatura'] + '   ·   ' + f.get('categoria', 'General')
             )
             item.setData(Qt.UserRole, f)
             self.lista.addItem(item)
             if f['id'] == ident:
                 self.lista.setCurrentItem(item)
         self.lista.blockSignals(False)
-        origenes = [self.lista.item(i).data(Qt.UserRole)['origen'] for i in range(self.lista.count())]
-        propias = origenes.count('propia')
-        self.estado.mostrar_recuento(len(origenes), propias, len(origenes) - propias,
+        en_revision = sum(1 for i in range(self.lista.count())
+                          if self.lista.item(i).data(Qt.UserRole).get('estado_moderacion', 'aprobada') == 'pendiente')
+        self.estado.mostrar_recuento(self.lista.count(), en_revision,
                                      'Demostración · datos temporales' if self.demostracion else None)
         self.deshacer.setEnabled(self.gestion.puede_deshacer())
         if self.favoritas:
@@ -795,13 +804,15 @@ class VentanaQt(QMainWindow):
         self.btn_duplicar.setEnabled(True)
         self.titulo_editor.setText('Editar frase' if propia else 'Ver frase')
         self.subtitulo_editor.setText('Modifique los datos y guarde los cambios.' if propia
-                                      else 'Frase compartida: solo lectura.')
+                                      else 'Frase del equipo: solo la edita un administrador.')
         self.barra_editor.show()
         self.btn_copiar.setVisible(propia)
         if propia:
             estado = f.get('estado_moderacion', 'aprobada')
             self.origen.mostrar('propia' if estado == 'aprobada' else estado)
             self._mostrar_moderacion(estado, f.get('motivo_moderacion', ''))
+            if self.gestion.exigir_aprobacion and estado in ('cambios', 'rechazada'):
+                self.guardar.setText('Guardar y reenviar a revisión')
             self.btn_copiar.setEnabled(estado == 'aprobada')
             self._ver_editor(1)
         else:
@@ -828,10 +839,10 @@ class VentanaQt(QMainWindow):
             return
         textos = {
             'pendiente': 'Esta frase está en revisión. No podrá usarla hasta que un administrador la apruebe.',
-            'rechazada': 'Un administrador rechazó esta frase' + (': ' + motivo if motivo else '.')
-                         + ' Modifíquela y se enviará de nuevo.',
-            'cambios': 'Un administrador pidió cambios' + (': ' + motivo if motivo else '.')
-                       + ' Al guardarlos se enviará de nuevo.',
+            'rechazada': 'Un administrador rechazó esta frase' + (f': «{motivo}».' if motivo else '.')
+                         + ' Puede modificarla y pulsar «Guardar y reenviar a revisión».',
+            'cambios': 'Un administrador pidió cambios' + (f': «{motivo}».' if motivo else '.')
+                       + ' Corrija la frase y pulse «Guardar y reenviar a revisión».',
         }
         rojo = estado == 'rechazada'
         self.aviso_moderacion.setStyleSheet(
@@ -979,17 +990,44 @@ class VentanaQt(QMainWindow):
         return True
 
     def guardar_frase(self):
+        creada = []
+
         def guardar():
             argumentos = (self.titulo.text(), self.abreviatura.text(), self.contenido.toPlainText(), self.categoria.currentData())
             if self.seleccion:
                 self.gestion.editar(self.seleccion['id'], *argumentos)
             else:
                 self.seleccion = self.gestion.repo.obtener_frase(self.gestion.crear(*argumentos))
+                creada.append(self.seleccion)
                 self._modo_nueva = False
                 self._mostrar_frase_creada()
-        if self.operar(guardar) and self.gestion.exigir_aprobacion and self.seleccion \
-                and self.seleccion.get('estado_moderacion') == 'pendiente':
-            self.mostrar_aviso('Frase enviada a revisión. Podrá usarla cuando un administrador la apruebe.', 'info')
+        if not self.operar(guardar):
+            return
+        if self.gestion.exigir_aprobacion:
+            if self.seleccion and self.seleccion.get('estado_moderacion') == 'pendiente':
+                self.mostrar_aviso('Frase enviada a revisión. Podrá usarla cuando un administrador la apruebe.', 'info')
+        elif creada:
+            self._publicar_creada(creada[0])
+
+    def _publicar_creada(self, frase):
+        """Todas las frases son del equipo: la que crea un administrador se publica al guardarla."""
+        panel = self.panel_catalogo_admin
+        if panel is None:
+            return
+        categoria = self.gestion.repo.obtener_categoria(frase['categoria_id'])
+        datos = {'titulo': frase['titulo'], 'abreviatura': frase['abreviatura'], 'contenido': frase['contenido'],
+                 'categoria': categoria['nombre'], 'color': self._color_categoria(categoria['nombre']) or categoria['color'],
+                 'autor': self.gestion.autor_actual, 'creada': frase.get('creada') or None}
+        self.mostrar_aviso('Frase guardada. Publicándola para todo el equipo…', 'info')
+
+        def terminado(_resultado, error):
+            if error is not None:
+                self.mostrar_aviso(f'La frase se guardó, pero no se pudo publicar: {error}. '
+                                   'Publíquela desde Catálogo compartido.', 'aviso')
+            else:
+                self.mostrar_aviso('Frase creada y publicada: todos la verán en unos segundos.', 'ok')
+
+        self.trabajos.ejecutar(lambda: panel.servicio.publicar_frase(datos), terminado)
 
     def _mostrar_frase_creada(self):
         """Quita filtros, búsqueda o la vista Favoritas si ocultarían la frase recién creada."""
@@ -1003,7 +1041,7 @@ class VentanaQt(QMainWindow):
             self.filtro_categoria.blockSignals(True)
             self.filtro_categoria.setCurrentIndex(0)
             self.filtro_categoria.blockSignals(False)
-        if self.filtro.currentText() == 'Compartidas':
+        if self.filtro.currentText() != 'Todas':   # una frase nueva queda en revisión: se muestran todas
             self.filtro.blockSignals(True)
             self.filtro.setCurrentText('Todas')
             self.filtro.blockSignals(False)
@@ -1119,6 +1157,18 @@ class VentanaQt(QMainWindow):
         self.panel_asistente.activar()
 
     # ── tutorial de la extensión de WhatsApp Web ─────────────
+    def _abreviaturas_compartidas(self):
+        """Abreviaturas del catálogo compartido (hilo principal)."""
+        return {f['abreviatura'] for f in self.gestion.repo.listar_frases('compartida')}
+
+    def _color_categoria(self, nombre):
+        """Color de una categoría compartida para no cambiárselo al publicar en ella."""
+        compartidos = {c['id'] for c in self.gestion.repo.listar_catalogos('compartida')}
+        for c in self.gestion.repo.listar_categorias():
+            if c['catalogo_id'] in compartidos and c['nombre'].casefold() == (nombre or '').casefold():
+                return c['color']
+        return None
+
     def _extension_conectada(self):
         return bool(self.extension_conectada and self.extension_conectada() is True)
 
@@ -1154,6 +1204,8 @@ class VentanaQt(QMainWindow):
         repo = self.gestion.repo
         if self._extension_vista() or repo.leer_configuracion('extension_tutorial_mostrado', '0') == '1':
             return
+        if extension_instalada():   # ya la cargó en Chrome o Edge: no hace falta el tutorial
+            return
         repo.guardar_configuracion('extension_tutorial_mostrado', '1')
         self.abrir_tutorial_extension()
 
@@ -1182,7 +1234,7 @@ class VentanaQt(QMainWindow):
             self.al_sincronizar()
 
     def importar_excel(self):
-        if self.panel_importar is None:
+        if not IMPORTACION_EXCEL_HABILITADA or self.panel_importar is None:
             return
         self.ocultar_aviso()
         self.mostrar_pagina('importar')
@@ -1239,9 +1291,25 @@ class VentanaQt(QMainWindow):
             insignia.setFixedWidth(22 if cantidad < 100 else 32)
             insignia.move(max(boton.width() - insignia.width() - 14, 0), (boton.height() - insignia.height()) // 2)
 
+    def actualizar_insignia_frases(self):
+        """Cantidad de frases propias que necesitan atención del autor."""
+        try:
+            n = sum(1 for f in self.gestion.repo.listar_frases('propia')
+                    if f.get('estado_moderacion', 'aprobada') in ('cambios', 'rechazada'))
+        except Exception:
+            n = 0
+        self._poner_insignia(self._insignia_frases, self.nav_frases, n)
+        self._insignia_frases.setToolTip(f'{n} frase(s) con cambios pedidos o rechazadas' if n else '')
+
     def mostrar_pendientes_moderacion(self, cantidad):
-        """Contador junto a «Moderación» en el menú."""
+        """Contador junto a «Moderación» en el menú; avisa cuando llega una frase nueva."""
+        anterior = getattr(self, '_pendientes_moderacion', None)
+        self._pendientes_moderacion = cantidad
         self._poner_insignia(self._insignia_moderacion, self.nav_moderacion, cantidad)
+        if anterior is None and cantidad > 0:
+            self.mostrar_aviso(f'Hay {cantidad} frase(s) pendiente(s) de revisión en Moderación.', 'info')
+        elif anterior is not None and cantidad > anterior:
+            self.mostrar_aviso('Hay una frase nueva pendiente de revisión en Moderación.', 'info')
 
     def mostrar_pendientes_cuentas(self, cantidad):
         """Contador de solicitudes de cuenta junto a «Cuentas»."""

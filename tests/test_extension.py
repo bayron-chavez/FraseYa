@@ -25,6 +25,7 @@ def test_estado_segun_conexion_y_si_se_vio_antes():
 def _dialogo(conectada, **kw):
     estado = {'v': conectada}
     padre = QWidget()
+    kw.setdefault('instalada', lambda: False)   # no leer los navegadores reales en las pruebas
     d = DialogoExtension(padre, conectada=lambda: estado['v'], **kw)
     d._padre = padre  # el padre debe seguir vivo mientras dure la prueba
     return d, estado
@@ -96,10 +97,11 @@ def test_la_carpeta_de_la_extension_del_proyecto_existe():
     assert (qt_extension.carpeta_extension() / 'manifest.json').is_file()
 
 
-def _ventana_falsa(repo, conectada, vista=False):
+def _ventana_falsa(repo, conectada, monkeypatch, vista=False, instalada_navegador=False):
     """Un objeto con lo mínimo de VentanaQt para probar la lógica del tutorial automático."""
     from types import SimpleNamespace
     from fraseya.presentacion.qt_vista import VentanaQt as V
+    monkeypatch.setattr('fraseya.presentacion.qt_vista.extension_instalada', lambda: instalada_navegador)
     v = SimpleNamespace(panel_asistente=object(), gestion=SimpleNamespace(repo=repo),
                         extension_conectada=lambda: conectada, abrir_tutorial_extension=Mock())
     v._extension_conectada = lambda: V._extension_conectada(v)
@@ -110,27 +112,62 @@ def _ventana_falsa(repo, conectada, vista=False):
     return v, V
 
 
-def test_tutorial_automatico_se_abre_una_sola_vez_si_nunca_se_conecto():
+def test_tutorial_automatico_se_abre_una_sola_vez_si_nunca_se_conecto(monkeypatch):
     from fraseya.infraestructura import RepositorioSQLite
     with RepositorioSQLite(':memory:') as repo:
-        v, V = _ventana_falsa(repo, conectada=False)
+        v, V = _ventana_falsa(repo, False, monkeypatch)
         V.tutorial_extension_automatico(v)
         V.tutorial_extension_automatico(v)
         v.abrir_tutorial_extension.assert_called_once()
 
 
-def test_tutorial_automatico_no_se_abre_si_la_extension_ya_esta_conectada():
+def test_tutorial_automatico_no_se_abre_si_la_extension_ya_esta_conectada(monkeypatch):
     from fraseya.infraestructura import RepositorioSQLite
     with RepositorioSQLite(':memory:') as repo:
-        v, V = _ventana_falsa(repo, conectada=True)
+        v, V = _ventana_falsa(repo, True, monkeypatch)
         V.tutorial_extension_automatico(v)
         v.abrir_tutorial_extension.assert_not_called()
         assert repo.leer_configuracion('extension_vista') == '1'
 
 
-def test_tutorial_automatico_no_se_abre_si_ya_se_conecto_antes():
+def test_tutorial_automatico_no_se_abre_si_ya_se_conecto_antes(monkeypatch):
     from fraseya.infraestructura import RepositorioSQLite
     with RepositorioSQLite(':memory:') as repo:
-        v, V = _ventana_falsa(repo, conectada=False, vista=True)
+        v, V = _ventana_falsa(repo, False, monkeypatch, vista=True)
         V.tutorial_extension_automatico(v)
         v.abrir_tutorial_extension.assert_not_called()
+
+
+def test_tutorial_automatico_no_se_abre_si_el_navegador_ya_la_tiene_cargada(monkeypatch):
+    from fraseya.infraestructura import RepositorioSQLite
+    with RepositorioSQLite(':memory:') as repo:
+        v, V = _ventana_falsa(repo, False, monkeypatch, instalada_navegador=True)
+        V.tutorial_extension_automatico(v)
+        v.abrir_tutorial_extension.assert_not_called()
+
+
+def test_instalada_en_el_navegador_cuenta_como_instalada_sin_conexion(app):
+    d, _ = _dialogo(False, instalada=lambda: True)
+    assert d.estado() == SIN_CONEXION
+    assert d.titulo.text() == 'Recarga la extensión'
+    d.close()
+
+
+def test_extension_instalada_lee_los_perfiles_del_navegador(tmp_path):
+    import json
+    perfil = tmp_path / 'User Data' / 'Default'
+    perfil.mkdir(parents=True)
+    assert qt_extension.extension_instalada([tmp_path / 'User Data']) is False
+    ajustes = {'extensions': {'settings': {
+        'abc': {'path': 'C:\\\\otra\\\\cosa', 'manifest': {'name': 'Otra extensión'}},
+        'def': {'path': 'C:\\\\Users\\\\u\\\\FraseYa\\\\extension_wsp', 'manifest': {'name': 'FraseYa · Lector WhatsApp Web'}}}}}
+    (perfil / 'Secure Preferences').write_text(json.dumps(ajustes), encoding='utf-8')
+    assert qt_extension.extension_instalada([tmp_path / 'User Data']) is True
+
+
+def test_extension_instalada_ignora_archivos_dañados(tmp_path):
+    perfil = tmp_path / 'User Data' / 'Profile 1'
+    perfil.mkdir(parents=True)
+    (perfil / 'Preferences').write_text('no es json', encoding='utf-8')
+    assert qt_extension.extension_instalada([tmp_path / 'User Data']) is False
+    assert qt_extension.extension_instalada([tmp_path / 'no_existe']) is False

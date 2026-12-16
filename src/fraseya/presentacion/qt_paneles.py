@@ -150,13 +150,13 @@ class PanelIA(QWidget):
         tit_vivo.setObjectName('section')
         fila_vivo_sup.addWidget(tit_vivo, 1)
 
-        self.btn_vivo = QPushButton('Activar ventanas flotantes')
+        self.btn_vivo = QPushButton('Activar asistente')
         self.btn_vivo.setObjectName('theme_toggle')
         self.btn_vivo.setCheckable(True)
         self.btn_vivo.clicked.connect(self._alternar_vivo)
         fila_vivo_sup.addWidget(self.btn_vivo)
 
-        self.btn_demo_vivo = boton('Probar ventanas flotantes', self._probar_vivo)
+        self.btn_demo_vivo = boton('Probar', self._probar_vivo)
         fila_vivo_sup.addWidget(self.btn_demo_vivo)
 
         self.btn_portapapeles_vivo = boton('Analizar portapapeles', self._analizar_portapapeles_vivo, estilo='ghost')
@@ -164,14 +164,14 @@ class PanelIA(QWidget):
         vl_vivo.addLayout(fila_vivo_sup)
 
         desc_vivo = QLabel(
-            'Al abrir WhatsApp verás la barra flotante con el botón «Leer últimos 3» para obtener 3 opciones '
-            'e insertarlas directo en el chat sin volver a FraseYa. Nunca envía mensajes automáticamente.'
+            'Al abrir WhatsApp Web, la extensión de FraseYa muestra hasta 3 opciones de respuesta en su panel lateral '
+            'para insertarlas en el chat. Nunca envía mensajes automáticamente.'
         )
         desc_vivo.setObjectName('muted')
         desc_vivo.setWordWrap(True)
         vl_vivo.addWidget(desc_vivo)
 
-        self.estado_vivo = QLabel('Estado: Pausado (opt-in). Activa las ventanas flotantes o pulsa «Probar ventanas flotantes».')
+        self.estado_vivo = QLabel('Estado: Pausado (opt-in). Activa el asistente: las sugerencias salen en la extensión de WhatsApp Web.')
         self.estado_vivo.setObjectName('muted')
         self.estado_vivo.setWordWrap(True)
         vl_vivo.addWidget(self.estado_vivo)
@@ -240,7 +240,7 @@ class PanelIA(QWidget):
 
     def _alternar_vivo(self, activo=False):
         estado = bool(activo)
-        self.btn_vivo.setText('Pausar ventanas flotantes' if estado else 'Activar ventanas flotantes')
+        self.btn_vivo.setText('Pausar asistente' if estado else 'Activar asistente')
         if self.al_estado is not None:
             self.al_estado(estado)
         if self._al_toggle_vivo is not None:
@@ -255,7 +255,7 @@ class PanelIA(QWidget):
         estado = bool(activo)
         self.btn_vivo.blockSignals(True)
         self.btn_vivo.setChecked(estado)
-        self.btn_vivo.setText('Pausar ventanas flotantes' if estado else 'Activar ventanas flotantes')
+        self.btn_vivo.setText('Pausar asistente' if estado else 'Activar asistente')
         self.btn_vivo.blockSignals(False)
         if self.al_estado is not None:
             self.al_estado(estado)
@@ -266,7 +266,7 @@ class PanelIA(QWidget):
         if self._al_probar_vivo is not None:
             self._al_probar_vivo()
         else:
-            self.estado_vivo.setText('Vista previa de ventanas flotantes no disponible en este contexto.')
+            self.estado_vivo.setText('Las sugerencias salen en el panel de la extensión de WhatsApp Web.')
 
     def _analizar_portapapeles_vivo(self):
         if self._al_analizar_portapapeles is not None:
@@ -569,7 +569,8 @@ class PanelAjustes(QWidget):
 
         self.intervalo = QSpinBox()
         self.intervalo.setRange(1, 1440)
-        form.addRow(QLabel('Sincronización (minutos)'), self.intervalo)
+        # La sincronización con Supabase es automática (comprueba cada pocos segundos); el valor se conserva
+        # solo para el modo sin Supabase y no se muestra.
 
         pl.addLayout(form)
 

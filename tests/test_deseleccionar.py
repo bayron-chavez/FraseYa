@@ -94,7 +94,7 @@ def test_estado_del_editor_para_propia_compartida_y_nueva():
         v.nueva()
         assert v.origen.tipo == 'nueva' and v.origen.lectura.isHidden()
         v.origen.mostrar('compartida')
-        assert v.origen.texto.text() == 'Compartida por el equipo'
+        assert v.origen.texto.text() == 'Frase del equipo'
         assert not v.origen.lectura.isHidden() and not v.origen.candado.isHidden()
         v.close()
 
@@ -130,7 +130,7 @@ def test_pie_muestra_recuento_y_luego_mensajes():
     app = QApplication.instance() or QApplication([])
     with RepositorioSQLite(':memory:') as repo:
         v = ventana(repo)
-        assert v.estado.text().startswith('2 frases  |  2 propias  |  0 compartidas')
+        assert v.estado.text().startswith('2 frases')
         v.estado.setText('Ajustes guardados y aplicados.')
         assert v.estado.text() == 'Ajustes guardados y aplicados.'
         v.refrescar()

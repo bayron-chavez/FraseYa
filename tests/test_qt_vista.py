@@ -69,8 +69,11 @@ def test_todas_las_secciones_se_abren_en_la_misma_ventana(app):
         v.abrir_empresa()
         assert v.paginas.currentWidget() is v.panel_empresa and sin_dialogos_visibles()
 
+        # «Importar Excel» está visible pero bloqueada: no se puede abrir.
+        actual = v.paginas.currentWidget()
+        assert v.nav_importar.isVisible() and not v.nav_importar.isEnabled()
         v.importar_excel()
-        assert v.paginas.currentWidget() is v.panel_importar and v.nav_importar.isChecked() and sin_dialogos_visibles()
+        assert v.paginas.currentWidget() is actual and not v.nav_importar.isChecked()
 
         v.ajustes()
         assert v.paginas.currentWidget() is v.panel_ajustes and v.nav_configuracion.isChecked() and sin_dialogos_visibles()
@@ -241,24 +244,17 @@ def test_panel_ia_modo_vivo_toggle_demo_y_callbacks(app):
         assert not panel.btn_vivo.isChecked()
         assert panel.estado_vivo.textFormat() == Qt.PlainText
         assert all(lbl.textFormat() == Qt.PlainText for lbl in panel.findChildren(QtLabel))
-        assert any('Leer últimos 3' in lbl.text() for lbl in panel.findChildren(QtLabel))
 
-        # Modo autónomo: toggle y demo flotante funcionan y sincronizan tema
+        # Modo autónomo: el interruptor funciona
         panel.btn_vivo.click()
         assert panel.btn_vivo.isChecked()
         assert 'Pausar' in panel.btn_vivo.text()
 
+        # Ya no hay vista previa flotante: «Probar» solo indica dónde salen las sugerencias.
         panel.btn_demo_vivo.click()
         app.processEvents()
-        assert v._controlador_vivo_demo is not None
-        assert v._controlador_vivo_demo.barra.isVisible()
-        assert len(v._controlador_vivo_demo.tarjetas) == 3
-
-        assert v._controlador_vivo_demo.tema == 'claro'
-
-        # Usar una tarjeta demo copia al portapapeles
-        v._controlador_vivo_demo.tarjetas[0].usar()
-        assert app.clipboard().text() != ''
+        assert v._controlador_vivo_demo is None
+        assert 'extensión' in panel.estado_vivo.text()
 
         # Callbacks externos conectados en VentanaQt
         toggles = []
@@ -331,8 +327,9 @@ def test_panel_importar_y_completar_variables_dialogo(app, tmp_path):
 
     with RepositorioSQLite(':memory:') as repo:
         g = GestionFrases(repo)
-        v = VentanaQt(g, demostracion=False, autenticacion=Mock(), sesion=Sesion('uno@example.test', 'usuario', 'token'))
-        v.importar_excel()
+        with patch('fraseya.presentacion.qt_vista.IMPORTACION_EXCEL_HABILITADA', True):
+            v = VentanaQt(g, demostracion=False, autenticacion=Mock(), sesion=Sesion('uno@example.test', 'usuario', 'token'))
+            v.importar_excel()
         with patch('fraseya.presentacion.qt_paneles.QFileDialog.getOpenFileName', return_value=(str(ruta_xlsx), '')):
             v.panel_importar.examinar()
         assert v.panel_importar.ruta.text() == str(ruta_xlsx)

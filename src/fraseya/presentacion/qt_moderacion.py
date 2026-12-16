@@ -147,9 +147,15 @@ class FilaPropuesta(QFrame):
 class PanelModeracion(QWidget):
     """Pestañas por estado, lista con filtros, detalle con decisión y contexto del autor."""
 
-    def __init__(self, bandeja, *, trabajos, al_contar=None, al_resuelta=None, repo=None, parent=None):
+    def __init__(self, bandeja, *, trabajos, al_contar=None, al_resuelta=None, repo=None,
+                 publicador=None, abreviaturas_compartidas=None, color_categoria=None, parent=None):
         super().__init__(parent)
         self.bandeja = bandeja
+        # Aprobar una frase la publica en el catálogo compartido: todos la ven. `publicador` es quien publica
+        # (publicar_frase); el resto se consulta en el hilo principal antes de enviar nada.
+        self._publicador = publicador
+        self._abreviaturas_compartidas = abreviaturas_compartidas or (lambda: set())
+        self._color_categoria = color_categoria or (lambda nombre: None)
         self.trabajos = trabajos
         self.repo = repo
         self._al_contar = al_contar
@@ -159,6 +165,8 @@ class PanelModeracion(QWidget):
         self._propuestas = []          # propuestas del estado elegido (sin filtrar)
         self._actual = None
         self._ocupado = False
+        self._silencioso = False
+        self._mensaje_resultado = ''   # lo último que se decidió: no lo borra la recarga que sigue
         self._ultima_carga = None
         self._catalogo = []
 
@@ -180,7 +188,6 @@ class PanelModeracion(QWidget):
         self.reloj = QLabel('')
         self.reloj.setObjectName('muted')
         cab.addWidget(self.reloj, 0, Qt.AlignBottom)
-        cab.addWidget(boton('Actualizar', self.recargar, estilo='ghost'), 0, Qt.AlignBottom)
         raiz.addLayout(cab)
 
         pestanas = QHBoxLayout()
@@ -316,6 +323,10 @@ class PanelModeracion(QWidget):
         self._resultado = _texto('', 'font-size:12px; color:#475569;')
         self._resultado.setWordWrap(True)
         cl.addWidget(self._resultado)
+        # Frases aprobadas antes de que aprobar publicara: se pueden compartir con un clic.
+        self.btn_publicar = boton('Publicar para todo el equipo', self._publicar_aprobada, True)
+        self.btn_publicar.hide()
+        cl.addWidget(self.btn_publicar, 0, Qt.AlignLeft)
         dl.addWidget(self._contenido, 1)
         cuerpo.addWidget(self._detalle, 1)
 
@@ -365,24 +376,38 @@ class PanelModeracion(QWidget):
     # ── carga ────────────────────────────────────────────────────
     def filtrar(self, estado):
         self._estado = estado
+        self._mensaje_resultado = ''
         for clave, b in self._botones.items():
             b.setChecked(clave == estado)
         self._actual = None
         self._aplicar_estado()
 
-    def recargar(self, *_):
+    def recargar(self, *_, silencioso=False):
+        """Con `silencioso`, la recarga automática no muestra «Cargando…» ni repinta si nada cambió."""
         if self._ocupado:
             return
         self._ocupado = True
-        self._aviso.setText('Cargando…')
+        self._silencioso = silencioso
+        if not silencioso:
+            self._aviso.setText('Cargando…')
         self.trabajos.ejecutar(self.bandeja.listar_todas, self._cargadas)
+
+    @staticmethod
+    def _firma(propuestas):
+        return tuple((p.id, p.estado, p.motivo, p.titulo, p.contenido) for p in propuestas)
 
     def _cargadas(self, propuestas, error):
         self._ocupado = False
+        silencioso, self._silencioso = self._silencioso, False
         if error is not None:
-            self._aviso.setText(str(error))
+            if not silencioso:
+                self._aviso.setText(str(error))
             return
-        self._aviso.setText('')
+        self._aviso.setText(self._mensaje_resultado)
+        if silencioso and self._firma(propuestas or []) == self._firma(self._todas):
+            self._ultima_carga = datetime.now(timezone.utc)
+            self.reloj.setText('Actualizado hace un momento')
+            return
         self._todas = propuestas or []
         self._ultima_carga = datetime.now(timezone.utc)
         self.reloj.setText('Actualizado hace un momento')
@@ -398,7 +423,8 @@ class PanelModeracion(QWidget):
             visibles = self._visibles()
             self._actual = visibles[0] if visibles else None
         self._pintar_lista()
-        self._mostrar_detalle(self._actual)
+        if not silencioso or self._actual is None or getattr(self, '_detalle_id', None) != self._actual.id:
+            self._mostrar_detalle(self._actual)
 
     def _aplicar_estado(self):
         self._propuestas = [p for p in self._todas if p.estado == self._estado]
@@ -478,6 +504,7 @@ class PanelModeracion(QWidget):
                 PanelModeracion._vaciar(item.layout())
 
     def _mostrar_detalle(self, p):
+        self._detalle_id = p.id if p is not None else None
         self._contenido.setVisible(p is not None)
         self._vacio.setVisible(p is None)
         self._tarjeta_autor.setVisible(p is not None)
@@ -505,8 +532,38 @@ class PanelModeracion(QWidget):
             texto = ETIQUETA_ESTADO.get(p.estado, p.estado)
             fecha = f' ({hace(p.revisada)})' if p.revisada else ''
             self._resultado.setText(f'{texto}{fecha}: {p.motivo}' if p.motivo else f'{texto}{fecha}.')
+        self.btn_publicar.setVisible(
+            p.estado == 'aprobada' and self._publicador is not None
+            and p.abreviatura.casefold() not in {a.casefold() for a in self._abreviaturas_compartidas()})
         self._llenar_autor(p)
         self._llenar_parecidas(p)
+
+    def _datos_publicacion(self, p):
+        return {'titulo': p.titulo, 'abreviatura': p.abreviatura, 'contenido': p.contenido,
+                'categoria': p.categoria or 'General', 'color': self._color_categoria(p.categoria),
+                'autor': p.autor, 'creada': p.creada}
+
+    def _publicar_aprobada(self):
+        p = self._actual
+        if p is None or self._ocupado or self._publicador is None or p.estado != 'aprobada':
+            return
+        if p.abreviatura.casefold() in {a.casefold() for a in self._abreviaturas_compartidas()}:
+            self._aviso.setText(f'Ya existe una frase compartida con la abreviatura «{p.abreviatura}».')
+            self.btn_publicar.hide()
+            return
+        datos = self._datos_publicacion(p)
+        self._ocupado = True
+        self._aviso.setText('Publicando…')
+        self.trabajos.ejecutar(lambda: self._publicador.publicar_frase(datos), self._publicada)
+
+    def _publicada(self, _resultado, error):
+        self._ocupado = False
+        if error is not None:
+            self._aviso.setText(str(error))
+            return
+        self.btn_publicar.hide()
+        self._mensaje_resultado = 'Frase publicada: todos la verán en unos segundos.'
+        self._aviso.setText(self._mensaje_resultado)
 
     def _llenar_alertas(self, p):
         self._vaciar(self._alertas)
@@ -591,19 +648,38 @@ class PanelModeracion(QWidget):
             self._aviso.setText('Escriba el motivo de la decisión: el autor lo verá.')
             self.motivo.setFocus()
             return
+        publicar = estado == 'aprobada' and self._publicador is not None
+        if publicar and p.abreviatura.casefold() in {a.casefold() for a in self._abreviaturas_compartidas()}:
+            # Publicarla pisaría la frase compartida que ya usa esa abreviatura.
+            self._aviso.setText(f'Ya existe una frase compartida con la abreviatura «{p.abreviatura}». '
+                                'Pida cambios al autor para que use otra.')
+            return
+        color = self._color_categoria(p.categoria) if publicar else None
+        self._mensaje_resultado = ''
         self._ocupado = True
-        self._aviso.setText('Guardando…')
-        self.trabajos.ejecutar(lambda: self.bandeja.resolver(p.id, estado, motivo),
-                               lambda _r, e: self._resuelta(estado, e))
+        self._aviso.setText('Publicando…' if publicar else 'Guardando…')
 
-    def _resuelta(self, estado, error):
+        def operacion():
+            if publicar:
+                # Primero se publica y después se aprueba: si fallara lo segundo, la frase ya está compartida y la
+                # aplicación del autor la reconoce (mismo texto) al sincronizar.
+                self._publicador.publicar_frase({
+                    'titulo': p.titulo, 'abreviatura': p.abreviatura, 'contenido': p.contenido,
+                    'categoria': p.categoria or 'General', 'color': color, 'autor': p.autor, 'creada': p.creada})
+            return self.bandeja.resolver(p.id, estado, motivo)
+
+        self.trabajos.ejecutar(operacion, lambda _r, e: self._resuelta(estado, e, publicar))
+
+    def _resuelta(self, estado, error, publicada=False):
         self._ocupado = False
         if error is not None:
             self._aviso.setText(str(error))
             return
-        self._aviso.setText({'aprobada': 'Frase aprobada. Su autor ya puede usarla.',
+        self._aviso.setText({'aprobada': ('Frase aprobada y publicada: todos la verán en unos segundos.' if publicada
+                                          else 'Frase aprobada. Su autor ya puede usarla.'),
                              'rechazada': 'Frase rechazada. Su autor verá el motivo.',
                              'cambios': 'Se pidieron cambios al autor.'}[estado])
+        self._mensaje_resultado = self._aviso.text()
         self._actual = None
         self.motivo.clear()
         if self._al_resuelta:

@@ -101,6 +101,7 @@ class PanelInteracciones(QWidget):
         self._mensajes = []
         self._actual = None
         self._ocupado = False
+        self._silencioso = False
         self._activo = False
         self._dias = 90
 
@@ -117,7 +118,6 @@ class PanelInteracciones(QWidget):
         self.estado_registro.setObjectName('muted')
         titulos.addWidget(self.estado_registro)
         cab.addLayout(titulos, 1)
-        cab.addWidget(boton('Actualizar', self.recargar, estilo='ghost'), 0, Qt.AlignBottom)
         raiz.addLayout(cab)
 
         cuerpo = QHBoxLayout()
@@ -199,11 +199,14 @@ class PanelInteracciones(QWidget):
         self._pintar_chat()
 
     # ── carga ────────────────────────────────────────────────
-    def recargar(self, *_):
+    def recargar(self, *_, silencioso=False):
+        """Con `silencioso` (recarga automática) no muestra «Cargando…» ni repinta si nada cambió."""
         if self._ocupado:
             return
         self._ocupado = True
-        self._aviso.setText('Cargando…')
+        self._silencioso = silencioso
+        if not silencioso:
+            self._aviso.setText('Cargando…')
         desde = _desde(self.periodo.currentData())
 
         def operacion():
@@ -213,10 +216,15 @@ class PanelInteracciones(QWidget):
 
     def _cargadas(self, resultado, error):
         self._ocupado = False
+        silencioso, self._silencioso = self._silencioso, False
         if error is not None:
-            self._aviso.setText(str(error))
+            if not silencioso:
+                self._aviso.setText(str(error))
             return
-        (self._activo, self._dias), self._conversaciones = resultado
+        (activo, dias), conversaciones = resultado
+        if silencioso and (activo, dias) == (self._activo, self._dias) and conversaciones == self._conversaciones:
+            return
+        (self._activo, self._dias), self._conversaciones = (activo, dias), conversaciones
         self._aviso.setText('')
         self._pintar_estado()
         usuario = self.filtro_usuario.currentData()

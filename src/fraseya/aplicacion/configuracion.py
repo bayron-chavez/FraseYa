@@ -12,7 +12,8 @@ from fraseya.infraestructura.teclado_global import (ATAJO_PREDETERMINADO, TECLA_
                                                     TECLAS_CONFIRMACION, interpretar_atajo)
 from .gestion_frases import ErroresValidacion
 
-INTERVALO_MIN, INTERVALO_MAX, INTERVALO_PREDETERMINADO = 1, 1440, 15
+INTERVALO_MIN, INTERVALO_MAX, INTERVALO_PREDETERMINADO = 1, 1440, 1
+INTERVALO_ANTIGUO = 15
 TEMAS_VALIDOS = ('claro', 'oscuro')
 TEMA_PREDETERMINADO = 'claro'
 
@@ -80,6 +81,15 @@ def _error_de_atajo(texto):
 class Configuracion:
     def __init__(self, repositorio):
         self.repo = repositorio
+
+    def migrar_intervalo(self):
+        """Una sola vez: quien conserva el valor predeterminado antiguo (15 min) pasa al nuevo (1 min).
+        La consulta de versión es muy liviana y así una frase retirada o nueva llega casi de inmediato."""
+        if self.repo.leer_configuracion('intervalo_migrado', '') == '1':
+            return
+        if self.repo.leer_configuracion('intervalo_sincronizacion_min', None) == str(INTERVALO_ANTIGUO):
+            self.repo.guardar_configuracion('intervalo_sincronizacion_min', str(INTERVALO_PREDETERMINADO))
+        self.repo.guardar_configuracion('intervalo_migrado', '1')
 
     def leer(self):
         """Ajustes guardados; lo inválido o ausente vuelve a su valor predeterminado."""

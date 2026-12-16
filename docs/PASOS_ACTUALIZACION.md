@@ -64,4 +64,4 @@ python -m venv .venv
 ## Para el asistente de IA
 
 1. Un administrador completa el **Perfil de empresa**. Sin esos datos la IA no propone respuestas.
-2. El usuario abre **Asistente IA**, activa las ventanas flotantes y atiende en WhatsApp Web.
+2. El usuario abre **Asistente IA**, activa el asistente y atiende en WhatsApp Web: las sugerencias salen en el panel de la extensión.

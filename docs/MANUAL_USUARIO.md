@@ -122,3 +122,7 @@ velocidad; el procesamiento de búsqueda y el tiempo de escritura son distintos.
 
 La carpeta `datos` junto al ejecutable contiene `fraseya.db` y `supabase.json`.
 Respáldala con FraseYa cerrado. No la subas a GitHub ni la distribuyas a terceros.
+
+## Todas las frases son del equipo
+
+Ya no hay frases «propias» y «compartidas»: todas las frases las ve todo el equipo. Cuando creas una, queda **En revisión** (solo tú la ves, y no puedes usarla todavía). Si un administrador la aprueba, se publica sola y llega a todos en unos segundos. Si pide cambios, aparece el grupo **Mis envíos** con **Cambios solicitados**: corrige la frase y pulsa «Guardar y reenviar a revisión». Si la rechaza, ves el motivo en **Rechazadas**. Las frases ya aprobadas solo las edita o retira un administrador. Una frase retirada desaparece de todos los equipos en unos segundos.

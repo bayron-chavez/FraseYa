@@ -4,6 +4,7 @@ El usuario envía sus frases pendientes y consulta el resultado; el administrado
 El análisis de riesgo solo orienta al revisor: la decisión es siempre suya.
 """
 import re
+import sqlite3
 import uuid
 from dataclasses import dataclass, field
 
@@ -75,6 +76,7 @@ class ServicioModeracion:
     def __init__(self, repositorio, cliente):
         self.repo = repositorio
         self.cliente = cliente
+        self.ultimos_cambios = []   # (título, estado, motivo) de lo que cambió en la última ronda
 
     def _llamar(self, funcion, datos):
         return self.cliente.solicitar('POST', '/rest/v1/rpc/' + funcion, datos)
@@ -111,6 +113,7 @@ class ServicioModeracion:
             # Si la editaron mientras se enviaba, queda sin marcar y se reenvía en la próxima ronda.
         por_clave = {r.get('clave'): r for r in filas if isinstance(r, dict)}
         cambios = 0
+        self.ultimos_cambios = []
         for frase in self.repo.frases_enviadas():
             remota = por_clave.get(frase['clave_remota'])
             if remota is None or remota.get('estado') not in ESTADOS:
@@ -118,12 +121,67 @@ class ServicioModeracion:
             motivo = remota.get('motivo') or ''
             if remota['estado'] != frase['estado_moderacion'] or motivo != frase['motivo_moderacion']:
                 self.repo.establecer_moderacion(frase['id'], remota['estado'], motivo)
+                self.ultimos_cambios.append((frase['titulo'], remota['estado'], motivo))
                 cambios += 1
-        return cambios
+        return cambios + self._recuperar(filas)
+
+    def _recuperar(self, filas):
+        """Trae del servidor las frases propias en revisión que este equipo no tiene (otro equipo, reinstalación)."""
+        locales = self.repo.listar_frases('propia')
+        claves = {f['clave_remota'] for f in locales if f.get('clave_remota')}
+        usadas = {f['abreviatura'].casefold() for f in self.repo.listar_frases()}
+        descartadas = set(self.repo.claves_descartadas())
+        propios = self.repo.listar_catalogos('propia')
+        recuperadas = 0
+        for r in filas:
+            if not isinstance(r, dict) or r.get('estado') not in ('pendiente', 'cambios', 'rechazada'):
+                continue
+            clave = r.get('clave')
+            if not isinstance(clave, str) or clave in claves or clave in descartadas:
+                continue
+            titulo, abreviatura, contenido = r.get('titulo'), r.get('abreviatura'), r.get('contenido')
+            if not all(isinstance(v, str) and v.strip() for v in (titulo, abreviatura, contenido)):
+                continue   # servidor sin la migración 014: no trae el contenido
+            if abreviatura.casefold() in usadas:
+                continue   # ya existe otra frase con esa abreviatura: no se pisa
+            try:
+                catalogo = propios[0]['id'] if propios else self.repo.crear_catalogo('Propias')
+                nombre = (r.get('categoria') or 'General').strip() or 'General'
+                existente = next((c for c in self.repo.listar_categorias(catalogo)
+                                  if c['nombre'].casefold() == nombre.casefold()), None)
+                _cat, ident, _nueva = self.repo.importar_frase_en_categoria(
+                    catalogo, nombre, titulo, abreviatura, contenido,
+                    categoria_id=existente['id'] if existente else None, estado=r['estado'])
+                self.repo.establecer_moderacion(ident, r['estado'], r.get('motivo') or '', enviada=True, clave=clave)
+            except (ValueError, LookupError, sqlite3.Error):
+                continue
+            usadas.add(abreviatura.casefold())
+            propios = propios or self.repo.listar_catalogos('propia')
+            self.ultimos_cambios.append((titulo, r['estado'], r.get('motivo') or ''))
+            recuperadas += 1
+        return recuperadas
 
     def sincronizar(self):
         """Los tres pasos seguidos (para pruebas y uso sin interfaz)."""
         return self.aplicar(*self.transmitir(self.preparar()))
+
+
+def describir_cambios(cambios, maximo=2):
+    """Texto para el usuario con lo que decidió el administrador; incluye el motivo."""
+    frases = []
+    for titulo, estado, motivo in cambios[:maximo]:
+        extra = f': {motivo}' if motivo else ''
+        if estado == 'aprobada':
+            frases.append(f'«{titulo}» fue aprobada')
+        elif estado == 'cambios':
+            frases.append(f'piden cambios en «{titulo}»{extra}')
+        elif estado == 'rechazada':
+            frases.append(f'«{titulo}» fue rechazada{extra}')
+        else:
+            frases.append(f'«{titulo}»: {ETIQUETA_ESTADO.get(estado, estado)}')
+    resto = len(cambios) - maximo
+    texto = '; '.join(frases) + (f' y {resto} más' if resto > 0 else '')
+    return (texto[:1].upper() + texto[1:] + '.') if texto else ''
 
 
 @dataclass

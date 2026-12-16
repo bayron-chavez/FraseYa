@@ -3,6 +3,7 @@
 Los resultados son diccionarios desacoplados del esquema interno.
 Las abreviaturas son únicas globalmente (sin distinguir mayúsculas).
 """
+import json
 import os
 from pathlib import Path
 import sqlite3
@@ -254,10 +255,66 @@ class RepositorioSQLite:
         return self._filas("SELECT * FROM FRASE WHERE origen='propia' AND moderacion_enviada=1 "
                            'AND clave_remota IS NOT NULL ORDER BY id')
 
+    def renombrar_abreviatura_propia(self, ident, abreviatura):
+        """Cambia solo la abreviatura de una frase propia; si seguía en revisión, se reenvía con la nueva."""
+        with self.db:
+            self.db.execute("UPDATE FRASE SET abreviatura=? WHERE id=? AND origen='propia'",
+                            (self._texto(abreviatura, 'Abreviatura'), ident))
+            self.db.execute("UPDATE FRASE SET moderacion_enviada=0 WHERE id=? AND estado_moderacion='pendiente'", (ident,))
+
+    def _promover_favoritas(self, abreviaturas):
+        """La frase propia que pasa a ser compartida (publicada) conserva su estrella y su lugar entre las favoritas."""
+        nombres = {a.lower().lstrip('!') for a in abreviaturas}
+        if not nombres:
+            return
+        for configuracion in ('frases_favoritas', 'favoritas_orden'):
+            try:
+                claves = json.loads(self.leer_configuracion(configuracion, '[]'))
+            except ValueError:
+                continue
+            if not isinstance(claves, list):
+                continue
+            nuevas, cambio = [], False
+            for c in claves:
+                try:
+                    origen, nombre = json.loads(c)
+                except (ValueError, TypeError):
+                    nuevas.append(c)
+                    continue
+                if origen == 'propia' and str(nombre).lstrip('!') in nombres:
+                    c, cambio = json.dumps(['compartida', str(nombre).lstrip('!')], ensure_ascii=False), True
+                if c not in nuevas:
+                    nuevas.append(c)
+            if cambio:
+                self.db.execute(
+                    '''INSERT INTO CONFIGURACION(clave,valor) VALUES(?,?)
+                       ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor''',
+                    (configuracion, json.dumps(sorted(nuevas) if configuracion == 'frases_favoritas' else nuevas,
+                                               ensure_ascii=False)))
+
     def eliminar_frase(self, ident):
         with self.db:
-            self.obtener_frase(ident)
+            frase = self.obtener_frase(ident)
+            if frase.get('clave_remota'):
+                self._descartar_clave(frase['clave_remota'])
             self.db.execute('DELETE FROM FRASE WHERE id=?', (ident,))
+
+    def _descartar_clave(self, clave):
+        """Recuerda las frases que la persona eliminó para no recuperarlas desde el servidor."""
+        claves = self.claves_descartadas()
+        if clave not in claves:
+            claves.append(clave)
+            self.db.execute(
+                '''INSERT INTO CONFIGURACION(clave,valor) VALUES('propuestas_descartadas',?)
+                   ON CONFLICT(clave) DO UPDATE SET valor=excluded.valor''',
+                (json.dumps(claves[-500:]),))
+
+    def claves_descartadas(self):
+        try:
+            valor = json.loads(self.leer_configuracion('propuestas_descartadas', '[]'))
+        except ValueError:
+            return []
+        return [c for c in valor if isinstance(c, str)] if isinstance(valor, list) else []
 
     def listar_variables(self, frase_id):
         return self._filas('SELECT * FROM VARIABLE WHERE frase_id=? ORDER BY orden', (frase_id,))
@@ -311,8 +368,13 @@ class RepositorioSQLite:
         """
         self._version(version)
         with self.db:
+            promovidas = []
             for ident in eliminar_propias:
+                fila = self.db.execute("SELECT abreviatura FROM FRASE WHERE id=? AND origen='propia'", (ident,)).fetchone()
+                if fila:
+                    promovidas.append(fila[0])
                 self.db.execute("DELETE FROM FRASE WHERE id=? AND origen='propia'", (ident,))
+            self._promover_favoritas(promovidas)
             self.db.execute('DELETE FROM FRASE WHERE origen=?', (COMPARTIDA,))
             self.db.execute('DELETE FROM CATALOGO WHERE origen=?', (COMPARTIDA,))
             catalogo_id = self.db.execute(

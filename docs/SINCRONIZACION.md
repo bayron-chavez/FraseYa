@@ -29,3 +29,7 @@ privilegios remotos. Para conectarse nuevamente hay que cerrar e iniciar sesión
 
 Las pruebas cubren versiones, conflictos, rollback, cambios de intervalo,
 conservación de frases en tres bases independientes y cierre durante lectura.
+
+## Cambios casi al instante
+
+Con Supabase, la aplicación pregunta cada 5 segundos solo por el número de versión del catálogo (`GET /rest/v1/fraseya_catalogo?id=eq.1&select=version`, unos pocos bytes). Si hay una versión nueva, por ejemplo porque un administrador retiró, editó o publicó una frase, descarga el catálogo y lo aplica en seguida, y la frase desaparece o aparece en todas las aplicaciones abiertas en pocos segundos. Si no hay novedades no se descarga ni se escribe nada. Tras un error de red se reintenta a los 30 s, 60 s, 120 s y 300 s. Con la aplicación cerrada no hay actualización: se aplica al abrirla.

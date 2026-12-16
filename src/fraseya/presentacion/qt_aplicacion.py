@@ -19,13 +19,12 @@ from fraseya.aplicacion.configuracion import Configuracion
 from fraseya.aplicacion.estado_sincronizacion import resumen_corto, resumen_estado
 from fraseya.aplicacion.gestion_frases import GestionFrases
 from fraseya.aplicacion.recomendaciones_ia import RecomendadorIA
-from fraseya.aplicacion.moderacion import ServicioModeracion
+from fraseya.aplicacion.moderacion import ServicioModeracion, describir_cambios
 from fraseya.aplicacion.servicio_sincronizacion import ServicioSincronizacion
 from fraseya.aplicacion.sesion import registrar_ultimo_perfil, ruta_bd_sesion
 from .identidad import recurso
 from .qt_anfitrion import VentanaUnica
 from .qt_dialogos import AccesoQt, CambiarClaveQt, configurar_conexion
-from .qt_flotante import ControladorFlotanteQt
 from .qt_temas import hoja_estilo
 from .qt_vista import VentanaQt
 
@@ -47,8 +46,24 @@ def _pendiente_del_cliente(origen):
     return origen.rsplit('Cliente:', 1)[-1].split('Agente:')[0].strip()[-300:]
 
 
+class _SinBarra:
+    """Ya no hay barra ni ventanas flotantes: las sugerencias salen solo en el panel de la extensión de WhatsApp Web.
+    Esta clase absorbe las llamadas antiguas sin mostrar nada."""
+
+    class _Barra:
+        @staticmethod
+        def isVisible():
+            return False
+
+    barra = _Barra()
+    tarjetas = ()
+
+    def __getattr__(self, nombre):
+        return lambda *a, **k: False
+
+
 class _AsistenteVivoQt:
-    """Coordina el puente WhatsApp Web, lectura UIA, barra flotante e inserción en ventana."""
+    """Coordina el puente con la extensión de WhatsApp Web y el panel lateral que ella muestra."""
 
     def __init__(self, ventana, cliente, obtener_expansion, captura=None):
         self.ventana = ventana
@@ -112,23 +127,11 @@ class _AsistenteVivoQt:
             self.puente = None
             self.puente_disponible = False
 
-        self.controlador = ControladorFlotanteQt(
-            parent=ventana,
-            tema=ventana.tema_actual,
-            al_usar=self.usar_sugerencia,
-            al_toggle_activo=self.toggle_vivo,
-            al_leer_chat=self.leer_ultimos_3,
-            al_analizar_portapapeles=self.analizar_portapapeles,
-            al_ocultar=self.ocultar_flotante,
-        )
+        self.controlador = _SinBarra()
         ventana.al_toggle_vivo = self.toggle_vivo
         ventana.extension_conectada = self._panel_abierto
         ventana.al_probar_vivo = self.probar_vivo
         ventana.al_analizar_portapapeles = self.analizar_portapapeles
-
-        self.timer = QTimer(ventana)
-        self.timer.timeout.connect(self._monitorear_whatsapp)
-        self.timer.start(800)
 
         # Tutorial de la extensión: una sola vez y tras dar tiempo a que la extensión se conecte sola.
         self._espera_tutorial = QTimer(ventana)
@@ -194,7 +197,7 @@ class _AsistenteVivoQt:
         if registrado and (rol_meta or 'cliente') == 'cliente':
             self.eventos.put((
                 'aviso_suave',
-                'Mensaje nuevo en WhatsApp Web · Pulsa «Leer últimos 3»',
+                'Mensaje nuevo en WhatsApp Web',
             ))
 
     def _panel_abierto(self):
@@ -309,13 +312,13 @@ class _AsistenteVivoQt:
             self.controlador.establecer_activo(True)
             self.controlador.limpiar_contexto()
             self.controlador.mostrar_aviso(
-                'Escuchando WhatsApp · Pulsa «Leer últimos 3» cuando quieras sugerencias.'
+                'Escuchando WhatsApp Web · Las sugerencias salen en el panel de la extensión.'
             )
             detalle = (
-                'Estado: Activo. Al abrir WhatsApp verás la barra flotante con el botón «Leer últimos 3».'
+                'Estado: Activo. Abre WhatsApp Web con la extensión de FraseYa: las sugerencias salen en su panel.'
                 if self.puente_disponible else
-                'Estado: Activo en WhatsApp Desktop y Web (puerto local 47821 ocupado para extensión). '
-                'Usa «Leer últimos 3» en la barra flotante.'
+                'Estado: Activo, pero otra ventana de FraseYa ya usa la extensión (puerto local 47821 ocupado). '
+                'Cierra esa ventana para que las sugerencias salgan en WhatsApp Web.'
             )
             if self.ventana.panel_ia is not None:
                 self.ventana.panel_ia.establecer_estado_vivo(True, detalle)
@@ -436,26 +439,6 @@ class _AsistenteVivoQt:
                 'Vista previa abierta: prueba «Usar», «Editar» o descartar cada tarjeta.'
             )
 
-    def _monitorear_whatsapp(self):
-        if self.detenido or not self.servicio.activo:
-            return
-        win = self._lector_chat.ventana_whatsapp_activa()
-        if win is not None:
-            self._ultimo_hwnd = win.hwnd
-            self._ultimo_rect = win.rect
-            self._ultima_ventana = win
-            self._modo_demo = False
-            if self._panel_abierto() and win.tipo == 'web':
-                self.controlador.ocultar_temporalmente()      # las opciones salen dentro de WhatsApp Web
-                return
-            if not self.controlador.barra.isVisible():
-                self.controlador.mostrar_barra(win.rect)
-            else:
-                self.controlador.reposicionar(win.rect)
-        elif not self.controlador.esta_en_foco_propio() and not self._modo_demo:
-            if self.controlador.esta_visible():
-                self.controlador.ocultar_temporalmente()
-
     def procesar_eventos(self):
         while True:
             try:
@@ -518,7 +501,6 @@ class _AsistenteVivoQt:
         if self.detenido:
             return
         self.detenido = True
-        self.timer.stop()
         if self.puente is not None:
             self.puente.detener()
         self.servicio.detener()
@@ -581,6 +563,7 @@ def _ejecutar_sesion(app, auth, sesion, ruta_usuario, con_teclado, anfitrion):
             crear_lector=lambda: RepositorioSupabase(auth.cliente),
             al_resultado=eventos.put,
         )
+        Configuracion(repo).migrar_intervalo()
         servicio.configurar(Configuracion(repo).leer().intervalo_sincronizacion_min)
 
         if con_teclado:
@@ -593,32 +576,52 @@ def _ejecutar_sesion(app, auth, sesion, ruta_usuario, con_teclado, anfitrion):
         moderacion = (ServicioModeracion(repo, auth.cliente)
                       if sesion.token != 'offline' and not es_admin else None)
         moderacion_en_curso = False
+        rondas_vacias = 0
 
         def sincronizar_moderacion():
             """Usuario: envía lo pendiente y trae las decisiones. Administrador: actualiza el contador."""
-            nonlocal moderacion_en_curso
+            nonlocal moderacion_en_curso, rondas_vacias
             if es_admin:
                 if ventana.panel_moderacion is not None:
-                    ventana.panel_moderacion.contar_pendientes()
-                if ventana.panel_cuentas is not None and ventana._pagina_actual != 'cuentas':
-                    ventana.panel_cuentas.recargar()
+                    if ventana._pagina_actual == 'moderacion':
+                        ventana.panel_moderacion.recargar(silencioso=True)   # la bandeja abierta se actualiza sola
+                    else:
+                        ventana.panel_moderacion.contar_pendientes()
+                if ventana.panel_cuentas is not None:
+                    ventana.panel_cuentas.recargar(silencioso=True)
+                if ventana._pagina_actual == 'interacciones' and ventana.panel_interacciones is not None:
+                    ventana.panel_interacciones.recargar(silencioso=True)
                 return
             if moderacion is None or moderacion_en_curso:
                 return
             lote = moderacion.preparar()
             if not lote and not repo.frases_enviadas():
-                return
+                # Sin nada enviado se consulta solo cada 4.ª ronda (1 min): basta para recuperar frases del servidor.
+                rondas_vacias += 1
+                if (rondas_vacias - 1) % 4:
+                    return
             moderacion_en_curso = True
 
             def terminado(resultado, error):
                 nonlocal moderacion_en_curso
                 moderacion_en_curso = False
                 if error is not None:
-                    return   # sin red o sin permiso: se reintenta en la próxima ronda
+                    # Se reintenta en la próxima ronda; si había frases nuevas, se avisa para que no parezca perdida.
+                    if lote:
+                        ventana.mostrar_aviso(
+                            'No se pudo enviar su frase a revisión (' + str(error)[:120] + '). Se reintentará sola.', 'aviso')
+                    return
+                if lote:
+                    ventana.mostrar_aviso(
+                        'Su frase se envió a revisión. Un administrador la verá en su bandeja.', 'info')
                 if moderacion.aplicar(*resultado):
                     ventana.refrescar()
                     ventana.frases_cambiaron()
-                    ventana.mostrar_aviso('Un administrador revisó sus frases. Compruebe su estado en Mis frases.', 'info')
+                    necesita_atencion = any(e != 'aprobada' for _t, e, _m in moderacion.ultimos_cambios)
+                    ventana.mostrar_aviso(
+                        describir_cambios(moderacion.ultimos_cambios)
+                        or 'Un administrador revisó sus frases. Compruebe su estado en Mis frases.',
+                        'aviso' if necesita_atencion else 'ok')
 
             ventana.trabajos.ejecutar(lambda: moderacion.transmitir(lote), terminado)
 
@@ -633,7 +636,8 @@ def _ejecutar_sesion(app, auth, sesion, ruta_usuario, con_teclado, anfitrion):
         temporizador_moderacion = QTimer(ventana)
         temporizador_moderacion.timeout.connect(sincronizar_moderacion)
         if sesion.token != 'offline':
-            temporizador_moderacion.start(60_000)
+            # Cada 15 s: el administrador ve pronto las frases nuevas y el usuario, las decisiones.
+            temporizador_moderacion.start(15_000)
             QTimer.singleShot(1500, sincronizar_moderacion)
             if es_admin and ventana.panel_cuentas is not None:
                 QTimer.singleShot(2500, ventana.panel_cuentas.recargar)

@@ -254,8 +254,10 @@ class GestionFrases:
         cambio = (anterior['titulo'], anterior['abreviatura'], anterior['contenido']) != (
             titulo.strip(), abreviatura.strip(), contenido.strip())
         estado = None
-        if self.exigir_aprobacion and cambio:
-            estado = 'pendiente'          # cualquier cambio de texto vuelve a pasar por revisión
+        if self.exigir_aprobacion and (cambio or anterior['estado_moderacion'] in ('cambios', 'rechazada')):
+            # Un cambio de texto vuelve a pasar por revisión; y guardar una frase con cambios pedidos o rechazada
+            # es la respuesta de su autor: se reenvía al administrador aunque el texto sea el mismo.
+            estado = 'pendiente'
         elif not self.exigir_aprobacion and anterior['estado_moderacion'] != 'aprobada':
             estado = 'aprobada'
         self._traducir(self.repo.actualizar_frase, ident, categoria_id, titulo, abreviatura.strip(), contenido, estado)

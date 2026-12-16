@@ -99,7 +99,7 @@ def test_sincronizacion_reintenta_pronto_tras_un_error_y_vuelve_al_intervalo(tmp
 
     estados = iter([ErrorSupabase('No se pudo conectar a Supabase.')] * 3 + [None, None])
     esperas = []
-    lector = Mock()
+    lector = Mock(spec=['identificador', 'leer_version', 'leer'])   # sin comprobación rápida: usa el intervalo
     lector.identificador = 'supabase:https://x.supabase.co'
 
     def leer_version():

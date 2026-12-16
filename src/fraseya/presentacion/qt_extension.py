@@ -1,6 +1,8 @@
 """Ventana guía para conectar la extensión de WhatsApp Web (se detecta sola cuando funciona)."""
+import json
 import os
 import sys
+import time
 from pathlib import Path
 
 from PySide6.QtCore import QTimer, QUrl, Qt
@@ -22,8 +24,8 @@ TEXTOS = {
         'Sin ella, FraseYa no lee WhatsApp Web. Solo se hace una vez por navegador y esta ventana avisa cuando funcione.'),
     SIN_CONEXION: (
         'Instalada, sin conexión', ('#fef3c7', '#92400e'), 'Recarga la extensión',
-        'Abre WhatsApp Web. Si ya está abierto, o acabas de actualizar FraseYa, pulsa «Recargar» en la '
-        'tarjeta de la extensión y recarga la pestaña de WhatsApp.'),
+        'La extensión está instalada, pero WhatsApp Web aún no responde. Abre WhatsApp Web. Si ya está abierto, '
+        'o acabas de actualizar FraseYa, pulsa «Recargar» en la tarjeta de la extensión y recarga la pestaña.'),
     CONECTADA: (
         'Conectada', ('#dcfce7', '#166534'), 'Todo listo',
         'La extensión responde. Activa el Asistente IA en esta aplicación.'),
@@ -44,6 +46,43 @@ def carpeta_extension():
     return Path(__file__).resolve().parents[3] / 'extension_wsp'
 
 
+def _es_nuestra(ajustes):
+    """¿Esta entrada de extensiones de Chrome/Edge es la extensión de FraseYa?"""
+    if not isinstance(ajustes, dict):
+        return False
+    manifiesto = ajustes.get('manifest') if isinstance(ajustes.get('manifest'), dict) else {}
+    nombre = str(manifiesto.get('name', ''))
+    ruta = str(ajustes.get('path', '')).replace('\\', '/').rstrip('/').lower()
+    return ('fraseya' in nombre.lower() and 'whatsapp' in nombre.lower()) or ruta.endswith('/extension_wsp')
+
+
+def extension_instalada(raices=None):
+    """True si Chrome o Edge tienen cargada la extensión de FraseYa (aunque WhatsApp Web esté cerrado).
+
+    Solo lee, en este equipo, la lista de extensiones de los perfiles del navegador; no envía nada.
+    """
+    if raices is None:
+        local = os.environ.get('LOCALAPPDATA')
+        if not local:
+            return False
+        raices = [Path(local) / 'Google' / 'Chrome' / 'User Data', Path(local) / 'Microsoft' / 'Edge' / 'User Data']
+    for raiz in raices:
+        try:
+            perfiles = [p for p in Path(raiz).iterdir() if p.is_dir() and (p.name == 'Default' or p.name.startswith('Profile '))]
+        except OSError:
+            continue
+        for perfil in perfiles:
+            for archivo in ('Secure Preferences', 'Preferences'):
+                try:
+                    datos = json.loads((perfil / archivo).read_text(encoding='utf-8'))
+                    ajustes = datos.get('extensions', {}).get('settings', {})
+                except (OSError, ValueError, AttributeError):
+                    continue
+                if isinstance(ajustes, dict) and any(_es_nuestra(a) for a in ajustes.values()):
+                    return True
+    return False
+
+
 def _texto(valor, css='', ajustar=False):
     e = QLabel(valor)
     e.setStyleSheet('background:transparent; border:0;' + css)
@@ -55,10 +94,13 @@ class DialogoExtension(QDialog):
     """Pasos para cargar la extensión y estado en vivo. No bloquea: se puede dejar abierta mientras se hace."""
 
     def __init__(self, parent, *, conectada, vista_antes=False, al_conectada=None, al_asistente=None,
-                 carpeta=None):
+                 carpeta=None, instalada=extension_instalada):
         super().__init__(parent)
         self._conectada = conectada
         self._vista_antes = bool(vista_antes)
+        self._instalada = instalada
+        self._instalada_en = 0.0
+        self._instalada_valor = False
         self._al_conectada = al_conectada
         self._al_asistente = al_asistente
         self._carpeta = Path(carpeta) if carpeta is not None else carpeta_extension()
@@ -202,8 +244,19 @@ class DialogoExtension(QDialog):
             self._al_asistente()
 
     # ── estado en vivo ───────────────────────────────────────
+    def _esta_instalada(self):
+        """Lee los perfiles del navegador como mucho cada 10 s."""
+        ahora = time.monotonic()
+        if ahora - self._instalada_en > 10:
+            self._instalada_en = ahora
+            try:
+                self._instalada_valor = bool(self._instalada())
+            except Exception:
+                self._instalada_valor = False
+        return self._instalada_valor
+
     def estado(self):
-        return estado_extension(bool(self._conectada()), self._vista_antes)
+        return estado_extension(bool(self._conectada()), self._vista_antes or self._esta_instalada())
 
     def actualizar(self):
         conectada = bool(self._conectada())
@@ -211,7 +264,7 @@ class DialogoExtension(QDialog):
             self._vista_antes = True
             if self._al_conectada:
                 self._al_conectada()
-        estado = CONECTADA if conectada else (SIN_CONEXION if self._vista_antes else NO_INSTALADA)
+        estado = estado_extension(conectada, self._vista_antes or self._esta_instalada())
         rotulo, (fondo, color), titulo, explicacion = TEXTOS[estado]
         self.etiqueta.setText(rotulo)
         self.etiqueta.setStyleSheet(f'background:{fondo}; color:{color}; border-radius:10px; padding:3px 12px;'

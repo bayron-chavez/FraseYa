@@ -317,6 +317,15 @@ class RepositorioSupabase:
         snapshot = self._snapshot()
         return snapshot[0] if snapshot else None
 
+    def version_remota(self):
+        """Solo el número de versión publicado (unos pocos bytes): permite comprobar cambios cada pocos segundos."""
+        filas = self.cliente.solicitar('GET', '/rest/v1/fraseya_catalogo?id=eq.1&select=version')
+        if not filas:
+            return None
+        if not isinstance(filas, list) or not isinstance(filas[0], dict) or type(filas[0].get('version')) is not int:
+            raise ErrorSupabase('Supabase devolvió una versión inválida.')
+        return filas[0]['version']
+
     def leer(self):
         snapshot = self._snapshot()
         if snapshot is None:

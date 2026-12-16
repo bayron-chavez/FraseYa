@@ -157,7 +157,8 @@
     const contenedorId = nodoMensaje.closest('[data-id]') || nodoMensaje.querySelector('[data-id]');
     const dataId = contenedorId ? contenedorId.getAttribute('data-id') : '';
     if (dataId) return `id:${dataId}`;
-    return `txt:${rol}:${chat.toLowerCase()}::${texto.toLowerCase()}`;
+    const reloj = (nodoMensaje.innerText || '').match(/\d{1,2}:\d{2}(?!.*\d{1,2}:\d{2})/s);
+    return `txt:${rol}:${chat.toLowerCase()}:${reloj ? reloj[0] : ''}:${texto.toLowerCase()}`;
   }
 
   function buscarMensajesEn(raiz) {
@@ -190,6 +191,39 @@
       id: /^(true|false)_/.test(id) ? id : '',   // un contenedor de todo el chat no identifica un mensaje
       hora: hora ? hora[1] : (reloj ? reloj[0] : ''),
     };
+  }
+
+  // Si el cliente vuelve a escribir tras una pausa larga (o al día siguiente), la conversación anterior
+  // ya terminó: se conserva solo lo posterior a esa pausa para no mezclarla con el mensaje nuevo.
+  const PAUSA_NUEVA_CONVERSACION_MIN = 15;
+  // Un saludo tras una pausa más corta también abre conversación nueva.
+  const PAUSA_TRAS_SALUDO_MIN = 5;
+  const SALUDO = /^\s*[¡!]*(h+o+l+[aá]+s*|buen[oa]s?|wen[oa]s?|ola+|hey|holi+)(?=[\s!.,¡?]|$)[^\n]{0,30}$/i;
+
+  function parsearHora(hora) {
+    const reloj = /(\d{1,2}):(\d{2})/.exec(hora || '');
+    if (!reloj) return null;
+    const dia = /(\d{1,4}[\/.-]\d{1,2}[\/.-]\d{1,4})/.exec(hora);
+    return { minutos: Number(reloj[1]) * 60 + Number(reloj[2]), dia: dia ? dia[1] : '' };
+  }
+
+  // `items`: lista en orden con la propiedad `hora`. Devuelve la cola posterior a la última pausa larga.
+  function recortarPorPausa(items) {
+    let inicio = 0;
+    for (let i = items.length - 1; i > 0; i -= 1) {
+      const antes = parsearHora(items[i - 1].hora);
+      const ahora = parsearHora(items[i].hora);
+      if (!antes || !ahora) continue;
+      const otroDia = antes.dia && ahora.dia && antes.dia !== ahora.dia;
+      const diferencia = ahora.minutos - antes.minutos;
+      const saludo = items[i].rol === 'cliente' && SALUDO.test(items[i].texto || '');
+      const limite = saludo ? PAUSA_TRAS_SALUDO_MIN : PAUSA_NUEVA_CONVERSACION_MIN;
+      if (otroDia || diferencia < 0 || diferencia > limite) {
+        inicio = i;
+        break;
+      }
+    }
+    return items.slice(inicio);
   }
 
   function enviarRegistro(chat, mensajes) {
@@ -303,8 +337,9 @@
       const txt = extraerTextoPlano(burbuja);
       if (!txt) continue;
       registrarClave(claveDeMensaje(burbuja, chat, txt, rol));
-      historialValido.push({ rol, texto: txt });
-      paraRegistro.push(registroDe(burbuja, rol, txt));
+      const registro = registroDe(burbuja, rol, txt);
+      historialValido.push({ rol, texto: txt, hora: registro.hora });
+      paraRegistro.push(registro);
       if (rol === 'cliente') {
         ultimoRemitenteCliente = extraerRemitente(burbuja, chat);
       }
@@ -312,7 +347,7 @@
 
     enviarRegistro(chat, paraRegistro.slice(-30));
 
-    const recientes = compactarTurnos(historialValido.slice(-MAX_TURNOS_HISTORIAL));
+    const recientes = compactarTurnos(recortarPorPausa(historialValido).slice(-MAX_TURNOS_HISTORIAL));
     if (recientes.length === 0) return;
     const tieneCliente = recientes.some((t) => t.rol === 'cliente');
     if (!tieneCliente) return;
@@ -382,12 +417,13 @@
       const rol = rolDeNodo(burbuja);
       const texto = rol ? extraerTextoPlano(burbuja) : '';
       if (texto) {
-        turnos.push({ rol, texto });
-        registros.push(registroDe(burbuja, rol, texto));
+        const registro = registroDe(burbuja, rol, texto);
+        turnos.push({ rol, texto, hora: registro.hora });
+        registros.push(registro);
       }
     }
     enviarRegistro(obtenerNombreChat(), registros.slice(-30));   // la app descarta los repetidos
-    const recientes = compactarTurnos(turnos.slice(-MAX_TURNOS_HISTORIAL));
+    const recientes = compactarTurnos(recortarPorPausa(turnos).slice(-MAX_TURNOS_HISTORIAL));
     if (recientes.length) {
       const ultimo = recientes[recientes.length - 1];
       const chat = obtenerNombreChat();
@@ -401,9 +437,13 @@
   let ultimaFirma = '';
 
   function revisarUltimo() {
-    if (!panelActual || !panelActual.isConnected) return;
-    const burbujas = listarBurbujas(panelActual).filter((b) => extraerTextoPlano(b));
-    const ultima = burbujas[burbujas.length - 1];
+    if (document.hidden || !panelActual || !panelActual.isConnected) return;
+    // Solo se examina desde el final hasta hallar una burbuja con texto (no todo el chat).
+    const burbujas = listarBurbujas(panelActual);
+    let ultima = null;
+    for (let i = burbujas.length - 1; i >= 0; i -= 1) {
+      if (extraerTextoPlano(burbujas[i])) { ultima = burbujas[i]; break; }
+    }
     if (!ultima) return;
     // El texto completo de la burbuja incluye la hora: dos «Hola» distintos no se confunden.
     const firma = `${obtenerNombreChat()}|${rolDeNodo(ultima)}|${(ultima.innerText || '').trim()}`;
@@ -453,7 +493,13 @@
     const raiz = document.body || document.documentElement;
     if (!raiz) return;
     setInterval(() => { actualizarPanel(); revisarUltimo(); }, 1500);
-    const observadorNavegacion = new MutationObserver(actualizarPanel);
+    // WhatsApp muta la página sin parar: se agrupan los avisos en un cuadro de animación.
+    let pendiente = false;
+    const observadorNavegacion = new MutationObserver(() => {
+      if (pendiente) return;
+      pendiente = true;
+      requestAnimationFrame(() => { pendiente = false; actualizarPanel(); });
+    });
     observadorNavegacion.observe(raiz, { childList: true, subtree: true });
   }
 

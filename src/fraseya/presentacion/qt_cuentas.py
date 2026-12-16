@@ -269,6 +269,7 @@ class PanelCuentas(QWidget):
         self.cuentas, self.solicitudes = [], []
         self._elegida = None
         self._ocupado = False
+        self._silencioso = False
         self._accion = None
         self._rechazando = None
 
@@ -285,7 +286,6 @@ class PanelCuentas(QWidget):
         s.setObjectName('muted')
         titulos.addWidget(s)
         cab.addLayout(titulos, 1)
-        cab.addWidget(boton('Actualizar', self.recargar, estilo='ghost'), 0, Qt.AlignBottom)
         self.btn_nueva = boton('+ Nueva cuenta', self.nueva_cuenta, True)
         cab.addWidget(self.btn_nueva, 0, Qt.AlignBottom)
         raiz.addLayout(cab)
@@ -392,19 +392,26 @@ class PanelCuentas(QWidget):
         self._indice = indice
 
     # ── carga ────────────────────────────────────────────────
-    def recargar(self, *_):
+    def recargar(self, *_, silencioso=False):
+        """Con `silencioso` (recarga automática) no muestra «Cargando…» ni repinta si nada cambió."""
         if self._ocupado:
             return
         self._ocupado = True
-        self.aviso.setText('Cargando…')
+        self._silencioso = silencioso
+        if not silencioso:
+            self.aviso.setText('Cargando…')
         self.trabajos.ejecutar(lambda: (self.servicio.cuentas(), self.servicio.solicitudes()), self._cargadas)
 
     def _cargadas(self, resultado, error):
         self._ocupado = False
+        silencioso, self._silencioso = self._silencioso, False
         if error is not None:
-            self.aviso.setText(str(error))
+            if not silencioso:
+                self.aviso.setText(str(error))
             return
         self.aviso.setText('')
+        if silencioso and resultado == (self.cuentas, self.solicitudes):
+            return
         self.cuentas, self.solicitudes = resultado
         if self._elegida is not None:
             self._elegida = next((c for c in self.cuentas if c.id == self._elegida.id), None)

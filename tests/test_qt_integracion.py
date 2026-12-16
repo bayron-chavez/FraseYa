@@ -80,126 +80,6 @@ def test_expansion_insertar_texto_en_ventana_y_encadenamiento():
         ventana.close()
 
 
-def test_flujo_bajo_demanda_no_bombardea_ia_y_leer_ultimos_3_inserta_en_whatsapp(tmp_path):
-    from fraseya.infraestructura.lector_chat import VentanaChat
-
-    app = QApplication.instance() or QApplication([])
-    ruta = tmp_path / 'fraseya_bajo_demanda.db'
-    (tmp_path / 'supabase.json').write_text('{}', encoding='utf8')
-    sesion_agente = Sesion('agente@example.test', 'usuario', 'token-online')
-    with RepositorioSQLite(ruta_bd_sesion(ruta, sesion_agente)) as repo:
-        g = GestionFrases(repo)
-        g.crear('Saludo', '!hola', 'Hola, con gusto te ayudo.', g.categorias_propias()[0]['id'])
-
-    auth = Mock()
-    auth._sesion = None
-    auth.cliente.url = 'https://example.supabase.co'
-    acceso = Mock()
-    acceso.exec.return_value = QDialog.Accepted
-    acceso.sesion = sesion_agente
-
-    puente_falso = Mock()
-    puente_falso.iniciar.return_value = 47821
-    servicio_sync_falso = Mock()
-
-    win_wsp = VentanaChat(7777, 'WhatsApp', (40, 40, 900, 680), 'desktop')
-    lector_falso = Mock()
-    lector_falso.ventana_whatsapp_activa.return_value = win_wsp
-    lector_falso.rect_ventana.return_value = win_wsp.rect
-    lector_falso.leer_ultimos_mensajes.return_value = ['Hola', 'Quiero comprar sushi']
-    lector_falso.enfocar_caja_mensaje.return_value = True
-
-    recomendador_falso = Mock()
-    recomendador_falso.sugerir.return_value = []
-    recomendador_falso.generar.return_value = {
-        'titulo': 'Sushi',
-        'categoria': 'General',
-        'contenido': '¡Hola! Con gusto tomamos tu pedido de sushi. ¿Qué rolls deseas?',
-    }
-
-    expansion_falsa = Mock()
-    expansion_falsa.insertar_texto_en_ventana.return_value = True
-
-    controladores = []
-    from fraseya.presentacion.qt_flotante import ControladorFlotanteQt as ControladorReal
-
-    def crear_controlador(*args, **kwargs):
-        ctrl = ControladorReal(*args, **kwargs)
-        controladores.append(ctrl)
-        return ctrl
-
-    observado = {}
-
-    def ejecutar_flujo():
-        ventanas = [w for w in app.allWidgets() if isinstance(w, VentanaQt) and w.isVisible()]
-        if not ventanas:
-            QTimer.singleShot(50, ejecutar_flujo)
-            return
-        v = ventanas[0]
-        v.abrir_ia()
-        v.panel_ia.btn_vivo.click()
-        app.processEvents()
-
-        # Esperar más de 1 tick de _monitorear_whatsapp (800 ms): NO debe llamar a la IA ni leer chat automáticamente
-        def verificar_sin_polling_y_pulsar_boton():
-            observado['sugerir_antes_boton'] = recomendador_falso.sugerir.call_count
-            observado['leer_antes_boton'] = lector_falso.leer_ultimos_mensajes.call_count
-            observado['barra_visible_sobre_wsp'] = controladores[0].barra.isVisible()
-
-            # Pulsar "Leer últimos 3" dispara la lectura bajo demanda
-            controladores[0].barra.btn_leer_chat.click()
-
-            def verificar_tarjetas_y_usar():
-                if len(controladores[0].tarjetas) < 3:
-                    QTimer.singleShot(40, verificar_tarjetas_y_usar)
-                    return
-                observado['tarjetas_generadas'] = len(controladores[0].tarjetas)
-                observado['sugerir_despues_boton'] = recomendador_falso.sugerir.call_count
-                observado['generar_despues_boton'] = recomendador_falso.generar.call_count
-
-                # Usar tarjeta 1 inserta directo en WhatsApp sin volver a FraseYa
-                controladores[0].tarjetas[0].btn_usar.click()
-                app.processEvents()
-                observado['tarjetas_tras_usar'] = len(controladores[0].tarjetas)
-                observado['aviso_tras_usar'] = controladores[0].barra.lbl_aviso.text()
-                v.close()
-
-            QTimer.singleShot(80, verificar_tarjetas_y_usar)
-
-        QTimer.singleShot(950, verificar_sin_polling_y_pulsar_boton)
-
-    QTimer.singleShot(80, ejecutar_flujo)
-    with patch('fraseya.presentacion.qt_aplicacion.cargar_cliente'), \
-         patch('fraseya.presentacion.qt_aplicacion.AutenticacionSupabase', return_value=auth), \
-         patch('fraseya.presentacion.qt_aplicacion.AccesoQt', return_value=acceso), \
-         patch('fraseya.presentacion.qt_aplicacion.ServicioSincronizacion', return_value=servicio_sync_falso), \
-         patch('fraseya.presentacion.qt_aplicacion.PuenteWhatsAppWeb', return_value=puente_falso), \
-         patch('fraseya.presentacion.qt_aplicacion.LectorChat', return_value=lector_falso), \
-         patch('fraseya.presentacion.qt_aplicacion.RecomendadorIA', return_value=recomendador_falso), \
-         patch('fraseya.presentacion.qt_aplicacion.ControladorFlotanteQt', side_effect=crear_controlador), \
-         patch('fraseya.presentacion.qt_expansion.ExpansionQt', return_value=expansion_falsa):
-        abrir(ruta, con_teclado=True)
-
-    # Cero llamadas automáticas en bucle durante _monitorear_whatsapp
-    assert observado['sugerir_antes_boton'] == 0
-    assert observado['leer_antes_boton'] == 0
-    assert observado['barra_visible_sobre_wsp'] is True
-    # Al pulsar "Leer últimos 3": 3 tarjetas con <= 2 llamadas IA
-    assert observado['tarjetas_generadas'] == 3
-    assert observado['sugerir_despues_boton'] == 1
-    assert observado['generar_despues_boton'] == 1
-    # Al pulsar "Usar": inserta directo en hwnd de WhatsApp pasando enfocar_destino
-    assert expansion_falsa.insertar_texto_en_ventana.call_count == 1
-    args, kwargs = expansion_falsa.insertar_texto_en_ventana.call_args
-    assert args[1] == 7777
-    assert 'sushi' in args[0].casefold()
-    assert callable(kwargs.get('enfocar_destino'))
-    assert kwargs['enfocar_destino']() is True
-    lector_falso.enfocar_caja_mensaje.assert_called_once_with(7777)
-    assert observado['tarjetas_tras_usar'] == 0
-    assert 'WhatsApp' in observado['aviso_tras_usar']
-
-
 def test_arranque_qt_online_tema_claro_asistente_vivo_y_cierre_limpio(tmp_path):
     from fraseya.aplicacion.configuracion import Configuracion
     from fraseya.presentacion.qt_temas import ESTILO
@@ -227,15 +107,6 @@ def test_arranque_qt_online_tema_claro_asistente_vivo_y_cierre_limpio(tmp_path):
     puente_falso.iniciar.return_value = 47821
 
     servicio_sync_falso = Mock()
-    controladores = []
-
-    from fraseya.presentacion.qt_flotante import ControladorFlotanteQt as ControladorReal
-
-    def crear_controlador(*args, **kwargs):
-        ctrl = ControladorReal(*args, **kwargs)
-        controladores.append(ctrl)
-        return ctrl
-
     observado = {}
 
     def interactuar_y_cerrar():
@@ -246,21 +117,10 @@ def test_arranque_qt_online_tema_claro_asistente_vivo_y_cierre_limpio(tmp_path):
         v = ventanas[0]
         observado['tema_inicial'] = v.tema_actual
         observado['estilo_sesion'] = app.styleSheet()
-        observado['ctrl_tema_inicial'] = controladores[0].tema
         v.abrir_ia()
-        v.panel_ia.btn_demo_vivo.click()
-        app.processEvents()
-        observado['tarjetas_demo'] = len(controladores[0].tarjetas)
-        observado['barra_visible'] = controladores[0].barra.isVisible()
-        observado['chip_tema_demo'] = controladores[0].barra.chip_tema.text()
-
         v.panel_ia.btn_vivo.click()
         app.processEvents()
-        observado['activo_despues_toggle'] = controladores[0].activo
-        observado['tarjetas_tras_activar'] = len(controladores[0].tarjetas)
-        observado['chip_tema_tras_activar'] = controladores[0].barra.chip_tema.text()
-        observado['chip_animo_tras_activar'] = controladores[0].barra.chip_animo.text()
-        observado['aviso_tras_activar'] = controladores[0].barra.lbl_aviso.text()
+        observado['estado_vivo'] = v.panel_ia.estado_vivo.text()
 
         v.close()
 
@@ -269,21 +129,12 @@ def test_arranque_qt_online_tema_claro_asistente_vivo_y_cierre_limpio(tmp_path):
          patch('fraseya.presentacion.qt_aplicacion.AutenticacionSupabase', return_value=auth), \
          patch('fraseya.presentacion.qt_aplicacion.AccesoQt', side_effect=crear_acceso), \
          patch('fraseya.presentacion.qt_aplicacion.ServicioSincronizacion', return_value=servicio_sync_falso), \
-         patch('fraseya.presentacion.qt_aplicacion.PuenteWhatsAppWeb', return_value=puente_falso), \
-         patch('fraseya.presentacion.qt_aplicacion.ControladorFlotanteQt', side_effect=crear_controlador):
+         patch('fraseya.presentacion.qt_aplicacion.PuenteWhatsAppWeb', return_value=puente_falso):
         abrir(ruta, con_teclado=False)
 
     assert observado['estilo_sesion'] == ESTILO
     assert observado['tema_inicial'] == 'claro'
-    assert observado['ctrl_tema_inicial'] == 'claro'
-    assert observado['tarjetas_demo'] >= 1
-    assert observado['barra_visible'] is True
-    assert 'Pedido' in observado['chip_tema_demo']
-    assert observado['activo_despues_toggle'] is True
-    assert observado['tarjetas_tras_activar'] == 0
-    assert observado['chip_tema_tras_activar'] == 'Esperando mensaje…'
-    assert observado['chip_animo_tras_activar'] == 'Ánimo: —'
-    assert 'Escuchando WhatsApp' in observado['aviso_tras_activar']
+    assert 'extensión' in observado['estado_vivo']      # las sugerencias salen en la extensión, no en una barra
     puente_falso.iniciar.assert_called_once()
     puente_falso.detener.assert_called_once()
     servicio_sync_falso.detener.assert_called_once()

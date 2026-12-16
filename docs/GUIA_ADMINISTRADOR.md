@@ -90,3 +90,7 @@ Limitación: la aplicación se ejecuta en el equipo de cada persona, así que el
 medida de control, no una barrera infalible (alguien con acceso a su propia base local podría
 alterarla). Lo que sí está garantizado es lo que llega al catálogo compartido: solo se publican
 frases aprobadas por un administrador.
+
+## Aprobar publica la frase
+
+Al pulsar **Aprobar** en Moderación, la frase se publica en el catálogo compartido y llega a todos en unos segundos; no hace falta publicar aparte. Si ya existe una frase compartida con esa abreviatura, no se aprueba: pida cambios al autor. Las frases que crea un administrador también se publican al guardarlas. Importar Excel sigue dejando las frases como borrador hasta publicarlas desde Catálogo compartido.

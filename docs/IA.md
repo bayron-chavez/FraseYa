@@ -3,7 +3,7 @@
 FraseYa ofrece dos modalidades asistidas por Gemini (siempre bajo control del operador y sin envío automático):
 
 1. **Panel manual («Sugerir respuesta · IA»):** el usuario pega voluntariamente el mensaje o hilo del cliente.
-2. **Asistente en vivo opcional (barra flotante):** cuando el usuario lo activa explícitamente en sesión conectada, observa únicamente la ventana activa de WhatsApp Desktop (vía Windows UI Automation, solo texto en memoria) o pestañas de WhatsApp Web (con la extensión local opcional en `127.0.0.1:47821`). Al pulsar **«Leer últimos 3»** o **«Portapapeles»**, propone hasta 3 opciones de respuesta.
+2. **Asistente en vivo opcional (panel de la extensión):** cuando el usuario lo activa explícitamente en sesión conectada, la extensión local de WhatsApp Web (`127.0.0.1:47821`) lee solo texto en memoria del chat abierto y muestra hasta 3 opciones de respuesta en su panel lateral, dentro de WhatsApp Web. Ya no existe una barra ni ventanas flotantes, ni compatibilidad con WhatsApp de escritorio.
 
 En ambos flujos, Gemini recomienda hasta tres frases existentes; si no hay coincidencia suficiente (o faltan variantes adaptadas), solicita generar una plantilla reutilizable. Cuando el usuario inserta o edita desde el asistente en vivo, **nunca modifica ni muta frases compartidas existentes**: las variantes reescritas se etiquetan como borradores efímeros en memoria (`borrador_ia`) y el guardado desde el panel manual genera únicamente una frase propia con abreviatura libre (`!ia`, `!ia2`, etc.), sin publicar en el catálogo compartido.
 

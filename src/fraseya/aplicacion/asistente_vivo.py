@@ -216,6 +216,29 @@ def es_primer_contacto(texto: str) -> bool:
     return _RE_TURNO_AGENTE.search(texto) is None
 
 
+_RE_SOLO_SALUDO = re.compile(
+    r'^[\s¡!]*(?:h+o+l+[aá]+s*|buen[oa]s?(?:\s+(?:d[ií]as?|tardes?|noches?))?|wen[oa]s?|ola+|hey|holi+)[\s!.,¡?]*$',
+    re.IGNORECASE,
+)
+
+_SALUDOS_RESPUESTA = (
+    ('Cercano', '¡Hola! Gracias por escribirnos. ¿En qué te puedo ayudar?'),
+    ('Formal', 'Hola, buen día. Gracias por contactarnos. ¿En qué podemos ayudarle?'),
+    ('Directo', 'Hola, cuéntame qué necesitas y te ayudo de inmediato.'),
+)
+
+
+def es_solo_saludo(texto: str) -> bool:
+    """True si el último mensaje del cliente es solo un saludo («Hola», «Holaa», «Buenas tardes»)."""
+    ultimo = ''
+    for linea in str(texto or '').splitlines():
+        limpia = linea.strip()
+        if limpia:
+            coincide = _RE_LINEA_TURNO.match(limpia)
+            ultimo = coincide.group(2).strip() if coincide else limpia
+    return bool(ultimo) and len(ultimo) <= 40 and _RE_SOLO_SALUDO.match(ultimo) is not None
+
+
 def extraer_texto_cliente(texto: str) -> str:
     """Extrae los mensajes del cliente para clasificar tema/ánimo sin sesgo del agente."""
     if not isinstance(texto, str) or not texto.strip():
@@ -488,7 +511,8 @@ class ServicioAsistenteVivo:
             if self._detenido:
                 return False
             cola = self._cola_chat_locked(clave_chat)
-            if len(entradas) > 1:
+            if len(entradas) > 1 or (isinstance(turnos, list) and turnos):
+                # Con turnos explícitos la extensión manda la conversación vigente completa: reemplaza el búfer.
                 cola.clear()
                 cola.extend(entradas)
             else:
@@ -813,6 +837,10 @@ class ServicioAsistenteVivo:
     def _emitir_opciones(self, respuesta, texto, animo, urgencia, epoca):
         if not self._puede_emitir(epoca):
             return None
+        if not respuesta['opciones'] and es_solo_saludo(texto):
+            # Un saludo no necesita datos de la empresa: se ofrecen tres saludos de respuesta.
+            respuesta = {'tema': 'Saludo', 'opciones': [
+                {'tono': tono, 'texto': frase, 'fuente': 'Saludo'} for tono, frase in _SALUDOS_RESPUESTA]}
         if not respuesta['opciones']:
             self._notificar_error('No tengo ese dato en la información de su empresa. Responda usted o complete el perfil de empresa.')
             return None

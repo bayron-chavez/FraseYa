@@ -81,6 +81,7 @@ def test_la_bandeja_lista_selecciona_la_primera_resalta_y_exige_motivo_para_apro
     v, cm = ventana_admin(datos)
     v.moderacion()
     panel = v.panel_moderacion
+    panel._publicador = Mock()   # estas pruebas no publican en el catálogo (eso lo cubre test_aprobar_publica)
     assert esperar(lambda: len(panel._propuestas) == 2)
     assert v.paginas.currentWidget() is panel
     assert panel._actual is not None and panel._actual.titulo == 'Promo'        # la más urgente queda elegida
@@ -103,6 +104,7 @@ def test_rechazar_y_pedir_cambios_tambien_exigen_motivo_y_lo_guardan():
     v, cm = ventana_admin(datos)
     v.moderacion()
     panel = v.panel_moderacion
+    panel._publicador = Mock()   # estas pruebas no publican en el catálogo (eso lo cubre test_aprobar_publica)
     assert esperar(lambda: len(panel._propuestas) == 2)
     panel.btn_rechazar.click()
     panel.btn_cambios.click()
@@ -124,6 +126,7 @@ def test_los_motivos_frecuentes_completan_el_campo():
     v, cm = ventana_admin([propuesta('a', 'A', 'x')])
     v.moderacion()
     panel = v.panel_moderacion
+    panel._publicador = Mock()   # estas pruebas no publican en el catálogo (eso lo cubre test_aprobar_publica)
     assert esperar(lambda: panel._actual is not None)
     panel._chips[1].click()
     assert panel.motivo.text() == 'Enlace acortado'
@@ -140,6 +143,7 @@ def test_pestanas_con_contadores_busqueda_filtro_y_orden():
     v, cm = ventana_admin(datos)
     v.moderacion()
     panel = v.panel_moderacion
+    panel._publicador = Mock()   # estas pruebas no publican en el catálogo (eso lo cubre test_aprobar_publica)
     assert esperar(lambda: len(panel._todas) == 4)
     assert panel._botones['pendiente'].text().endswith('2') and panel._botones['aprobada'].text().endswith('1')
     assert [p.titulo for p in panel._visibles()] == ['Beta', 'Alfa']          # más urgentes: riesgo alto primero
@@ -169,6 +173,7 @@ def test_contexto_del_autor_y_parecidas_del_catalogo():
     repo.crear_frase(categoria, 'Otra', '!a', 'Algo completamente distinto sobre garantías.', 'compartida')
     v.moderacion()
     panel = v.panel_moderacion
+    panel._publicador = Mock()   # estas pruebas no publican en el catálogo (eso lo cubre test_aprobar_publica)
     assert esperar(lambda: panel._actual is not None)
     textos = ' '.join(w.text() for w in panel._tarjeta_autor.findChildren(type(panel._titulo)))
     assert 'Propuestas' in textos and '50 % de aprobación' in textos

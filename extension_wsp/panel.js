@@ -351,10 +351,20 @@
   }
 
   // Si el resultado de la app es de otro chat, se usa el recordado de este (si lo hay y es reciente).
+  // Al cambiar de chat la app publica «listo» para el chat nuevo; eso no debe borrar lo recordado.
+  // Un «listo» sin cambio de chat reciente significa que el agente ya respondió: se olvida.
+  const VENTANA_CAMBIO_MS = 8000;
+  let ultimoCambioChat = 0;
+
   function elegir(estado, chat) {
-    if (!estado.chat || estado.chat === chat) return estado;
     const guardado = recuerdos.get(chat);
-    if (guardado && Date.now() - guardado.hora < VIGENCIA_RECUERDO_MS) return guardado.estado;
+    const vigente = guardado && Date.now() - guardado.hora < VIGENCIA_RECUERDO_MS;
+    if (estado.chat && estado.chat !== chat) return vigente ? guardado.estado : estado;
+    if (estado.estado === 'opciones' || !vigente) return estado;
+    if (estado.estado === 'listo') {
+      if (Date.now() - ultimoCambioChat < VENTANA_CAMBIO_MS) return guardado.estado;
+      recuerdos.delete(chat);
+    }
     return estado;
   }
 
@@ -382,6 +392,7 @@
         siguiente = CADA_SIN_APP_MS;
       } else {
         const chat = nombreChat();
+        if (chat !== chatPintado) ultimoCambioChat = Date.now();
         recordar(estado);
         if (estado.version !== version || chat !== chatPintado || !anfitrion || !anfitrion.isConnected) {
           const cambioChat = chat !== chatPintado;

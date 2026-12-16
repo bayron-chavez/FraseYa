@@ -109,6 +109,8 @@ class _AsistenteVivoQt:
         )
         # Panel lateral en WhatsApp Web: consulta sola cuando el cliente deja de escribir.
         self._chat_panel = ''
+        self._chat_analizado = ''
+        self._consultadas = {}
         self._ultima_consultada = ''
         self._espera_cliente = QTimer(ventana)
         self._espera_cliente.setSingleShot(True)
@@ -206,7 +208,9 @@ class _AsistenteVivoQt:
 
     def _publicar_panel(self, estado, **datos):
         if self.puente is not None:
-            self.puente.publicar_panel(estado, chat=self._chat_panel, **datos)
+            # El resultado pertenece al chat que se analizó, aunque el usuario ya haya cambiado de chat.
+            chat = datos.pop('chat', None)
+            self.puente.publicar_panel(estado, chat=self._chat_panel if chat is None else chat, **datos)
 
     def _turno_en_panel(self, chat, rol):
         """Mensaje nuevo con el panel abierto: si es del cliente, esperar a que termine de escribir."""
@@ -229,9 +233,14 @@ class _AsistenteVivoQt:
                 self._publicar_panel('error', aviso='Todavía no hay mensajes de este chat.')
             return
         huella = self._chat_panel + '\n' + '\n'.join(mensajes)
-        if huella == self._ultima_consultada and not forzar:
+        # Cada chat recuerda lo último que se consultó: volver a uno sin mensajes nuevos no repite la consulta.
+        if not forzar and self._consultadas.get(self._chat_panel) == huella:
             return
+        self._consultadas[self._chat_panel] = huella
+        if len(self._consultadas) > 60:
+            self._consultadas.pop(next(iter(self._consultadas)))
         self._ultima_consultada = huella
+        self._chat_analizado = self._chat_panel
         self._publicar_panel('analizando')
         self.servicio.analizar_mensajes(mensajes)
 
@@ -455,11 +464,11 @@ class _AsistenteVivoQt:
             if self._panel_abierto() and tipo in ('resultado', 'analizando', 'error'):
                 # Con el panel dentro de WhatsApp Web no se abre la ventana flotante.
                 if tipo == 'resultado':
-                    self._publicar_panel('opciones', tema=dato.tema, pregunta=_pendiente_del_cliente(dato.mensaje_origen), opciones=[
+                    self._publicar_panel('opciones', chat=self._chat_analizado or self._chat_panel, tema=dato.tema, pregunta=_pendiente_del_cliente(dato.mensaje_origen), opciones=[
                         {'tono': o.etiqueta.split('·', 1)[-1].strip(), 'texto': str(o.frase.get('contenido') or ''), 'fuente': o.motivo}
                         for o in dato.opciones])
                 elif tipo == 'error':
-                    self._publicar_panel('error', aviso=str(dato))
+                    self._publicar_panel('error', chat=self._chat_analizado or self._chat_panel, aviso=str(dato))
                 self.controlador.establecer_cargando(False)
                 continue
             if tipo == 'resultado':

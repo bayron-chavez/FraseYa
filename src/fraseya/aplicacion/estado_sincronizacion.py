@@ -1,6 +1,8 @@
 """RF-09: estado visible independiente de los mensajes de la red."""
 from datetime import datetime, timezone
 
+from fraseya.version import VERSION
+
 
 def resumen_estado(repo, resultado=None, comprobando=False, sin_conexion=False):
     version = max((c['version'] for c in repo.listar_catalogos('compartida')), default=0)
@@ -33,4 +35,5 @@ def resumen_corto(repo, estado):
     hora = datetime.fromisoformat(historial[0]['fecha']).replace(tzinfo=timezone.utc).astimezone().strftime('%H:%M')
     if not version:
         return 'Sin catálogo publicado', f'Comprobado a las {hora}'
-    return 'Al día', f'Versión {version} · {hora}'
+    # Se muestra la versión de la aplicación; la del catálogo queda en la ayuda emergente.
+    return 'Al día', f'Versión {VERSION} · {hora}'

@@ -3,7 +3,7 @@
   #error Genera el instalador con scripts/crear_instalador.ps1 para validar su conexion publica.
 #endif
 #ifndef AppVersion
-  #define AppVersion "1.0.0"
+  #define AppVersion "1.1.0"
 #endif
 
 [Setup]

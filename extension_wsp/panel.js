@@ -338,6 +338,26 @@
     tarjetas.forEach((c) => alto(c.querySelector('textarea')));
   }
 
+  // La app guarda solo el último resultado; el panel recuerda el de cada chat para mostrarlo al volver.
+  const MAX_CHATS_RECORDADOS = 30;
+  const VIGENCIA_RECUERDO_MS = 2 * 60 * 60 * 1000;
+  const recuerdos = new Map();   // chat → { estado, hora }
+
+  function recordar(estado) {
+    if (estado.estado !== 'opciones' || !estado.chat) return;
+    recuerdos.delete(estado.chat);
+    recuerdos.set(estado.chat, { estado, hora: Date.now() });
+    while (recuerdos.size > MAX_CHATS_RECORDADOS) recuerdos.delete(recuerdos.keys().next().value);
+  }
+
+  // Si el resultado de la app es de otro chat, se usa el recordado de este (si lo hay y es reciente).
+  function elegir(estado, chat) {
+    if (!estado.chat || estado.chat === chat) return estado;
+    const guardado = recuerdos.get(chat);
+    if (guardado && Date.now() - guardado.hora < VIGENCIA_RECUERDO_MS) return guardado.estado;
+    return estado;
+  }
+
   // Consulta adaptativa: rápida con la pestaña a la vista, lenta si está oculta o FraseYa está cerrada.
   // Un fallo aislado no quita el panel (evita parpadeos); hacen falta varios seguidos.
   const CADA_OCULTA_MS = 5000;
@@ -362,12 +382,14 @@
         siguiente = CADA_SIN_APP_MS;
       } else {
         const chat = nombreChat();
+        recordar(estado);
         if (estado.version !== version || chat !== chatPintado || !anfitrion || !anfitrion.isConnected) {
           const cambioChat = chat !== chatPintado;
           version = estado.version;
           chatPintado = chat;
           // Al cambiar de chat no se vuelve a animar todo; solo con respuestas nuevas.
-          pintar(estado, !cambioChat || estado.estado === 'opciones');
+          const mostrado = elegir(estado, chat);
+          pintar(mostrado, !cambioChat || mostrado.estado === 'opciones');
         }
       }
     } catch (_err) {

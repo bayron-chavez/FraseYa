@@ -150,7 +150,8 @@ class Segmentado(QFrame):
 
 
 class PanelAsistente(QWidget):
-    def __init__(self, gestion, cliente, administrador, *, trabajos, al_alternar, extension_conectada=None, parent=None):
+    def __init__(self, gestion, cliente, administrador, *, trabajos, al_alternar, extension_conectada=None,
+                 al_tutorial=None, al_conectada=None, parent=None):
         super().__init__(parent)
         self.gestion = gestion
         self.administrador = administrador
@@ -159,6 +160,9 @@ class PanelAsistente(QWidget):
         self.recomendador = RecomendadorIA(cliente)
         self._al_alternar = al_alternar
         self.extension_conectada = extension_conectada
+        self._al_tutorial = al_tutorial
+        self._al_conectada = al_conectada
+        self._conexion_avisada = False
         self.perfil = None
         self._pares, self._notas = [], ''
         self._editando = None
@@ -179,6 +183,9 @@ class PanelAsistente(QWidget):
         sub.setObjectName('muted')
         titulos.addWidget(sub)
         cab.addLayout(titulos, 1)
+        if al_tutorial is not None:
+            self.btn_extension = boton('Conectar WhatsApp Web', al_tutorial)
+            cab.addWidget(self.btn_extension, 0, Qt.AlignVCenter)
         self.btn_activar = Interruptor()
         self.btn_activar.clicked.connect(lambda activo: self._al_alternar(activo))
         cab.addWidget(self.btn_activar, 0, Qt.AlignVCenter)
@@ -213,6 +220,10 @@ class PanelAsistente(QWidget):
             return
         activo = self.btn_activar.isChecked()
         conectada = bool(self.extension_conectada and self.extension_conectada() is True)
+        if conectada and not self._conexion_avisada:
+            self._conexion_avisada = True
+            if self._al_conectada:
+                self._al_conectada()
         self.estado_titulo.setText('Listo para ayudarle' if activo else 'Asistente apagado')
         if not activo:
             texto, color = 'Actívelo para recibir sugerencias.', '#64748b'

@@ -19,6 +19,7 @@ from .qt_cuentas import PanelCuentas
 from .qt_favoritas import PanelFavoritas
 from .qt_interacciones import PanelInteracciones
 from .qt_asistente import PanelAsistente
+from .qt_extension import DialogoExtension
 from .qt_catalogo import PanelCatalogo
 from .qt_catalogo_admin import PanelCatalogoAdmin
 from .qt_transiciones import aparecer
@@ -249,6 +250,7 @@ class VentanaQt(QMainWindow):
                     self.gestion, self.autenticacion.cliente, es_admin, trabajos=self.trabajos,
                     al_alternar=lambda _activo: self.panel_ia.btn_vivo.click(),
                     extension_conectada=lambda: self.extension_conectada() if self.extension_conectada else False,
+                    al_tutorial=self.abrir_tutorial_extension, al_conectada=self._marcar_extension_vista,
                     parent=self)
                 self.panel_ia.al_estado = self.panel_asistente.mostrar_estado
                 self._registrar_pagina('ia', self.panel_asistente)
@@ -1115,6 +1117,45 @@ class VentanaQt(QMainWindow):
         self.ocultar_aviso()
         self.mostrar_pagina('ia')
         self.panel_asistente.activar()
+
+    # ── tutorial de la extensión de WhatsApp Web ─────────────
+    def _extension_conectada(self):
+        return bool(self.extension_conectada and self.extension_conectada() is True)
+
+    def _extension_vista(self):
+        """True si la extensión ya se conectó alguna vez en este equipo."""
+        return self.gestion.repo.leer_configuracion('extension_vista', '0') == '1'
+
+    def _marcar_extension_vista(self):
+        if not self._extension_vista():
+            self.gestion.repo.guardar_configuracion('extension_vista', '1')
+
+    def abrir_tutorial_extension(self):
+        """Ventana guía no modal; se reutiliza si ya está abierta."""
+        if self.panel_asistente is None:
+            return
+        actual = getattr(self, '_tutorial_extension', None)
+        if actual is not None and actual.isVisible():
+            actual.raise_()
+            actual.activateWindow()
+            return
+        self._tutorial_extension = DialogoExtension(
+            self, conectada=self._extension_conectada, vista_antes=self._extension_vista(),
+            al_conectada=self._marcar_extension_vista, al_asistente=self.abrir_ia)
+        self._tutorial_extension.show()
+
+    def tutorial_extension_automatico(self):
+        """Una sola vez por equipo, y solo si la extensión nunca se ha conectado."""
+        if self.panel_asistente is None:
+            return
+        if self._extension_conectada():
+            self._marcar_extension_vista()
+            return
+        repo = self.gestion.repo
+        if self._extension_vista() or repo.leer_configuracion('extension_tutorial_mostrado', '0') == '1':
+            return
+        repo.guardar_configuracion('extension_tutorial_mostrado', '1')
+        self.abrir_tutorial_extension()
 
     def abrir_empresa(self):
         if self.panel_empresa is None:

@@ -130,6 +130,12 @@ class _AsistenteVivoQt:
         self.timer.timeout.connect(self._monitorear_whatsapp)
         self.timer.start(800)
 
+        # Tutorial de la extensión: una sola vez y tras dar tiempo a que la extensión se conecte sola.
+        self._espera_tutorial = QTimer(ventana)
+        self._espera_tutorial.setSingleShot(True)
+        self._espera_tutorial.timeout.connect(ventana.tutorial_extension_automatico)
+        self._espera_tutorial.start(10000)
+
     def actualizar_snapshot(self):
         copia = [dict(f) for f in self.ventana.gestion.utilizables()]
         with self._frases_lock:
